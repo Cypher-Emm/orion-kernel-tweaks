@@ -4,14 +4,17 @@
   const MODDIR = "/data/adb/modules/munch618_tweaks";
   const CONFIG_PATH = `${MODDIR}/config.sh`;
   const LOG_PATH = "/data/adb/munch618_tweaks.log";
+  const PIDFILE = "/data/adb/munch618_charge.pid";
 
+  // Everything OFF by default except HIDE_BL (bootloader lock spoof).
   const DEFAULTS = {
     HIDE_BL: "1",
-    CHARGE_LIMIT: "1",
+    CHARGE_LIMIT: "0",
     CUT_AT: "80",
     RESUME_AT: "75",
     BYPASS_MANUAL: "0",
-    NET: "1",
+    DISABLE_MODEM_RAMDUMP: "0",
+    NET: "0",
     TCP_CC: "bbr",
     DEFAULT_QDISC: "fq",
     TCP_FASTOPEN: "3",
@@ -19,29 +22,29 @@
     SOMAXCONN: "4096",
     SYN_BACKLOG: "4096",
     FIN_TIMEOUT: "20",
-    VM: "1",
+    VM: "0",
     SWAPPINESS: "100",
     MGLRU_MIN_TTL: "1000",
-    ZRAM: "1",
+    ZRAM: "0",
     ZRAM_ALGO: "lz4",
     ZRAM_PERCENT: "50",
-    IO: "1",
+    IO: "0",
     IO_SCHED: "mq-deadline",
     READ_AHEAD: "256",
     F2FS_CP_INTERVAL: "",
-    CPU: "1",
+    CPU: "0",
     RATE_LIMIT_US: "2000",
     BG_UCLAMP_MAX: "50",
     SYSBG_UCLAMP_MAX: "60",
     TOUCHBOOST: "0",
     BOOST_UCLAMP: "40",
     BOOST_SECONDS: "1.5",
-    DEBUG_OFF: "1",
+    DEBUG_OFF: "0",
   };
 
   const BOOL_KEYS = new Set([
-    "HIDE_BL", "CHARGE_LIMIT", "BYPASS_MANUAL", "NET", "VM", "ZRAM",
-    "IO", "CPU", "TOUCHBOOST", "DEBUG_OFF",
+    "HIDE_BL", "CHARGE_LIMIT", "BYPASS_MANUAL", "DISABLE_MODEM_RAMDUMP",
+    "NET", "VM", "ZRAM", "IO", "CPU", "TOUCHBOOST", "DEBUG_OFF",
   ]);
 
   const ALLOWED_SELECT = {
@@ -169,17 +172,21 @@
     const c = sanitizeConfig(cfg);
     return `# Munch 6.18 Tweaks configuration
 # Managed by WebUI or edit manually. 1 = enabled, 0 = disabled.
+# Everything is OFF by default except HIDE_BL (bootloader lock spoof).
 
 # Bootloader locked property spoof (does not actually lock the bootloader)
 HIDE_BL=${c.HIDE_BL}
 
-# True bypass charging / 80% charge limit (uses kernel battery/bypass_charging)
+# True bypass charging / charge limit (uses kernel battery/bypass_charging)
 CHARGE_LIMIT=${c.CHARGE_LIMIT}
 CUT_AT=${c.CUT_AT}
 RESUME_AT=${c.RESUME_AT}
 BYPASS_MANUAL=${c.BYPASS_MANUAL}
 
-# Network tuning (BBR + FQ are built into the 6.18 kernel)
+# Fast modem recovery (disable 62 MB Qualcomm SDX55 modem ramdumps on crash)
+DISABLE_MODEM_RAMDUMP=${c.DISABLE_MODEM_RAMDUMP}
+
+# Network tuning (applied only when NET=1)
 NET=${c.NET}
 TCP_CC=${c.TCP_CC}
 DEFAULT_QDISC=${c.DEFAULT_QDISC}
@@ -189,34 +196,34 @@ SOMAXCONN=${c.SOMAXCONN}
 SYN_BACKLOG=${c.SYN_BACKLOG}
 FIN_TIMEOUT=${c.FIN_TIMEOUT}
 
-# Virtual memory & MGLRU
+# Virtual memory & MGLRU (applied only when VM=1)
 VM=${c.VM}
 SWAPPINESS=${c.SWAPPINESS}
 MGLRU_MIN_TTL=${c.MGLRU_MIN_TTL}
 
-# ZRAM
+# ZRAM (applied at boot only when ZRAM=1)
 ZRAM=${c.ZRAM}
 ZRAM_ALGO=${c.ZRAM_ALGO}
 ZRAM_PERCENT=${c.ZRAM_PERCENT}
 
-# I/O tuning (UFS 3.1)
+# I/O tuning (applied only when IO=1)
 IO=${c.IO}
 IO_SCHED=${c.IO_SCHED}
 READ_AHEAD=${c.READ_AHEAD}
 F2FS_CP_INTERVAL=${c.F2FS_CP_INTERVAL}
 
-# CPU tuning
+# CPU tuning (applied only when CPU=1)
 CPU=${c.CPU}
 RATE_LIMIT_US=${c.RATE_LIMIT_US}
 BG_UCLAMP_MAX=${c.BG_UCLAMP_MAX}
 SYSBG_UCLAMP_MAX=${c.SYSBG_UCLAMP_MAX}
 
-# Optional touch boost daemon (0 recommended: HyperOS already boosts on touch)
+# Optional touch boost daemon (0 = off, zero CPU usage)
 TOUCHBOOST=${c.TOUCHBOOST}
 BOOST_UCLAMP=${c.BOOST_UCLAMP}
 BOOST_SECONDS=${c.BOOST_SECONDS}
 
-# Disable runtime debug/stats overhead
+# Disable runtime debug/stats overhead (applied only when DEBUG_OFF=1)
 DEBUG_OFF=${c.DEBUG_OFF}
 `;
   }
@@ -251,8 +258,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
   }
 
   function updateDirtyBar() {
-    const bar = document.getElementById("save-bar");
-    bar.classList.toggle("hidden", !isDirty());
+    document.getElementById("save-bar").classList.toggle("hidden", !isDirty());
   }
 
   function populateTcpOptions(availStr) {
@@ -286,7 +292,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
     const kv = {};
     for (const line of kvPart.split(/\r?\n/)) {
       const eq = line.indexOf("=");
-      if (eq > 0) kv[line.slice(0, eq)] = line.slice(eq + 1);
+      if (eq > 0) kv[line.slice(0, eq)] = line.slice(eq + 1).trim();
     }
 
     setText("kernel-line", kv.UNAME ? `Kernel ${kv.UNAME}` : "Kernel info unavailable");
@@ -305,7 +311,6 @@ DEBUG_OFF=${c.DEBUG_OFF}
     const hasNode = kv.BYPASS_NODE === "1";
     const bypassOn = hasNode ? kv.BYPASS_VAL === "1" : kv.INPUT_SUSPEND === "1";
     setText("st-bypass", hasNode ? (bypassOn ? "ON" : "OFF") : "Fallback", bypassOn ? "ok" : (hasNode ? "" : "warn"));
-    setText("st-bypass-sub", hasNode ? `Limit ${draftCfg.CHARGE_LIMIT === "1" ? `${draftCfg.CUT_AT}%/${draftCfg.RESUME_AT}%` : "off"}` : `input_suspend=${kv.INPUT_SUSPEND || "--"}`);
     setText("bypass-chip", bypassOn ? "ON" : "OFF", bypassOn ? "chip-ok" : "chip-muted");
 
     const blGreen = kv.BL_STATE === "green" && kv.BL_LOCKED === "1" && kv.BL_VBMETA === "locked";
@@ -317,16 +322,34 @@ DEBUG_OFF=${c.DEBUG_OFF}
     setText("p-bl-vbmeta", kv.BL_VBMETA || "--");
     setText("p-bl-verity", kv.BL_VERITY || "--");
 
+    const rdEnabled = kv.SSR_RAMDUMP || "--";
+    const ssSvc = kv.SS_SVC || "--";
+    const rdOff = rdEnabled === "0";
+    setText("ramdump-chip", rdOff ? "FAST SSR" : (rdEnabled === "1" ? "DUMPING" : "--"), rdOff ? "chip-ok" : (rdEnabled === "1" ? "chip-warn" : "chip-muted"));
+    setText("live-modem", `Live: enable_ramdumps=${rdEnabled} • ss_ramdump=${ssSvc}`);
+    document.getElementById("btn-restore-ramdump").classList.toggle("hidden", !rdOff);
+
+    const ioActive = activeBracket(kv.IO_SCHED);
+    const zramActive = activeBracket(kv.ZRAM_ALGO);
+    setText("live-net", `Live: ${kv.TCP_CC || "--"} / ${kv.QDISC || "--"} / tfo=${kv.FASTOPEN || "--"}`);
+    setText("live-vm", `Live: swappiness=${kv.SWAPPINESS || "--"} / mglru=${kv.MGLRU || "--"} / ttl=${kv.MGLRU_TTL || "--"} ms`);
+    setText("live-zram", `Live: ${zramActive}${kv.ZRAM_MB ? ` • ${kv.ZRAM_MB} MB` : ""}`);
+    setText("live-io", `Live: ${ioActive} / ${kv.READ_AHEAD || "--"} KB`);
+    setText("live-cpu", `Live: ${kv.RATE_LIMIT || "--"} µs • bg=${kv.BG_UCLAMP || "--"} / sysbg=${kv.SYSBG_UCLAMP || "--"}`);
+    setText("live-debug", `Live: schedstats=${kv.SCHEDSTATS || "--"} • exception-trace=${kv.EXC_TRACE || "--"}`);
+
     setText("lv-net", `${kv.TCP_CC || "--"} / ${kv.QDISC || "--"}`);
     setText("lv-tfo", kv.FASTOPEN || "--");
     setText("lv-swap", kv.SWAPPINESS || "--");
     setText("lv-mglru", `${kv.MGLRU || "--"} / ${kv.MGLRU_TTL || "--"} ms`);
-    setText("lv-zram", activeBracket(kv.ZRAM_ALGO));
-    setText("lv-io", `${activeBracket(kv.IO_SCHED)} / ${kv.READ_AHEAD || "--"} KB`);
+    setText("lv-zram", zramActive);
+    setText("lv-io", `${ioActive} / ${kv.READ_AHEAD || "--"} KB`);
     setText("lv-rate", kv.RATE_LIMIT ? `${kv.RATE_LIMIT} µs` : "--");
     setText("lv-uclamp", `${kv.BG_UCLAMP || "--"} / ${kv.SYSBG_UCLAMP || "--"}`);
     setText("lv-usb", `present=${kv.USB_PRESENT || "--"} fast=${kv.USB_FAST || "--"} pd=${kv.USB_PD || "--"}`);
     setText("lv-flag", kv.MANUAL_FLAG || "unset");
+    setText("lv-ramdump", `${rdEnabled} (${ssSvc})`);
+    setText("lv-daemon", kv.DAEMON_ACTIVE === "1" ? "charge_daemon active" : "0 daemons (0 CPU)");
 
     setText("swaps-box", swapsText.trim() || "No swap info");
     setText("log-box", logText.trim() || "No log entries yet.");
@@ -339,8 +362,13 @@ DEBUG_OFF=${c.DEBUG_OFF}
         draftCfg = { ...parsed };
         populateForm(draftCfg);
       }
-      setText("st-bypass-sub", hasNode ? `Limit ${savedCfg.CHARGE_LIMIT === "1" ? `${savedCfg.CUT_AT}%/${savedCfg.RESUME_AT}%` : "off"}` : `input_suspend=${kv.INPUT_SUSPEND || "--"}`);
     }
+    setText(
+      "st-bypass-sub",
+      hasNode
+        ? `Limit ${savedCfg.CHARGE_LIMIT === "1" ? `${savedCfg.CUT_AT}%/${savedCfg.RESUME_AT}%` : "off"}`
+        : `input_suspend=${kv.INPUT_SUSPEND || "--"}`
+    );
     populateTcpOptions(kv.TCP_AVAIL);
   }
 
@@ -355,43 +383,55 @@ DEBUG_OFF=${c.DEBUG_OFF}
       return;
     }
 
+    // NOTE: Use rd() instead of r() — in Android mksh, "r" is a built-in alias for fc -s!
     const cmd = `
 MODDIR=${MODDIR}
 b=/sys/class/power_supply/battery
 u=/sys/class/power_supply/usb
-r() { cat "$1" 2>/dev/null || echo ""; }
+rd() { cat "$1" 2>/dev/null || echo ""; }
 printf 'UNAME=%s\\n' "$(uname -r)"
-printf 'BAT_CAP=%s\\n' "$(r $b/capacity)"
-printf 'BAT_STATUS=%s\\n' "$(r $b/status)"
-printf 'BAT_TEMP=%s\\n' "$(r $b/temp)"
-printf 'BAT_VOLT=%s\\n' "$(r $b/voltage_now)"
-printf 'BAT_CURR=%s\\n' "$(r $b/current_now)"
-printf 'USB_PRESENT=%s\\n' "$(r $u/present)"
-printf 'USB_FAST=%s\\n' "$(r $u/fastcharge_mode)"
-printf 'USB_PD=%s\\n' "$(r $u/pd_authentication)"
-printf 'USB_PWR=%s\\n' "$(r $u/power_max)"
-[ -e $b/bypass_charging ] && printf 'BYPASS_NODE=1\\n' || printf 'BYPASS_NODE=0\\n'
-printf 'BYPASS_VAL=%s\\n' "$(r $b/bypass_charging)"
-printf 'INPUT_SUSPEND=%s\\n' "$(r $b/input_suspend)"
-[ -f "$MODDIR/bypass.flag" ] && printf 'MANUAL_FLAG=%s\\n' "$(r "$MODDIR/bypass.flag")" || printf 'MANUAL_FLAG=unset\\n'
-printf 'TCP_CC=%s\\n' "$(r /proc/sys/net/ipv4/tcp_congestion_control)"
-printf 'TCP_AVAIL=%s\\n' "$(r /proc/sys/net/ipv4/tcp_available_congestion_control)"
-printf 'QDISC=%s\\n' "$(r /proc/sys/net/core/default_qdisc)"
-printf 'FASTOPEN=%s\\n' "$(r /proc/sys/net/ipv4/tcp_fastopen)"
-printf 'SWAPPINESS=%s\\n' "$(r /proc/sys/vm/swappiness)"
-printf 'MGLRU=%s\\n' "$(r /sys/kernel/mm/lru_gen/enabled)"
-printf 'MGLRU_TTL=%s\\n' "$(r /sys/kernel/mm/lru_gen/min_ttl_ms)"
-printf 'ZRAM_ALGO=%s\\n' "$(r /sys/block/zram0/comp_algorithm)"
-printf 'IO_SCHED=%s\\n' "$(r /sys/block/sda/queue/scheduler)"
-printf 'READ_AHEAD=%s\\n' "$(r /sys/block/sda/queue/read_ahead_kb)"
-printf 'RATE_LIMIT=%s\\n' "$(r /sys/devices/system/cpu/cpufreq/policy0/schedutil/rate_limit_us)"
-printf 'BG_UCLAMP=%s\\n' "$(r /dev/cpuctl/background/cpu.uclamp.max)"
-printf 'SYSBG_UCLAMP=%s\\n' "$(r /dev/cpuctl/system-background/cpu.uclamp.max)"
+printf 'BAT_CAP=%s\\n' "$(rd "$b/capacity")"
+printf 'BAT_STATUS=%s\\n' "$(rd "$b/status")"
+printf 'BAT_TEMP=%s\\n' "$(rd "$b/temp")"
+printf 'BAT_VOLT=%s\\n' "$(rd "$b/voltage_now")"
+printf 'BAT_CURR=%s\\n' "$(rd "$b/current_now")"
+printf 'USB_PRESENT=%s\\n' "$(rd "$u/present")"
+printf 'USB_FAST=%s\\n' "$(rd "$u/fastcharge_mode")"
+printf 'USB_PD=%s\\n' "$(rd "$u/pd_authentication")"
+printf 'USB_PWR=%s\\n' "$(rd "$u/power_max")"
+[ -e "$b/bypass_charging" ] && printf 'BYPASS_NODE=1\\n' || printf 'BYPASS_NODE=0\\n'
+printf 'BYPASS_VAL=%s\\n' "$(rd "$b/bypass_charging")"
+printf 'INPUT_SUSPEND=%s\\n' "$(rd "$b/input_suspend")"
+[ -f "$MODDIR/bypass.flag" ] && printf 'MANUAL_FLAG=%s\\n' "$(rd "$MODDIR/bypass.flag")" || printf 'MANUAL_FLAG=unset\\n'
+printf 'SSR_RAMDUMP=%s\\n' "$(getprop persist.vendor.ssr.enable_ramdumps)"
+printf 'SS_SVC=%s\\n' "$(getprop init.svc.vendor.ss_ramdump)"
+printf 'TCP_CC=%s\\n' "$(rd /proc/sys/net/ipv4/tcp_congestion_control)"
+printf 'TCP_AVAIL=%s\\n' "$(rd /proc/sys/net/ipv4/tcp_available_congestion_control)"
+printf 'QDISC=%s\\n' "$(rd /proc/sys/net/core/default_qdisc)"
+printf 'FASTOPEN=%s\\n' "$(rd /proc/sys/net/ipv4/tcp_fastopen)"
+printf 'SWAPPINESS=%s\\n' "$(rd /proc/sys/vm/swappiness)"
+printf 'MGLRU=%s\\n' "$(rd /sys/kernel/mm/lru_gen/enabled)"
+printf 'MGLRU_TTL=%s\\n' "$(rd /sys/kernel/mm/lru_gen/min_ttl_ms)"
+printf 'ZRAM_ALGO=%s\\n' "$(rd /sys/block/zram0/comp_algorithm)"
+ZBYTES=$(rd /sys/block/zram0/disksize)
+[ -n "$ZBYTES" ] && printf 'ZRAM_MB=%s\\n' "$((ZBYTES / 1048576))" || printf 'ZRAM_MB=\\n'
+printf 'IO_SCHED=%s\\n' "$(rd /sys/block/sda/queue/scheduler)"
+printf 'READ_AHEAD=%s\\n' "$(rd /sys/block/sda/queue/read_ahead_kb)"
+printf 'RATE_LIMIT=%s\\n' "$(rd /sys/devices/system/cpu/cpufreq/policy0/schedutil/rate_limit_us)"
+printf 'BG_UCLAMP=%s\\n' "$(rd /dev/cpuctl/background/cpu.uclamp.max)"
+printf 'SYSBG_UCLAMP=%s\\n' "$(rd /dev/cpuctl/system-background/cpu.uclamp.max)"
+printf 'SCHEDSTATS=%s\\n' "$(rd /proc/sys/kernel/sched_schedstats)"
+printf 'EXC_TRACE=%s\\n' "$(rd /proc/sys/debug/exception-trace)"
 printf 'BL_STATE=%s\\n' "$(getprop ro.boot.verifiedbootstate)"
 printf 'BL_LOCKED=%s\\n' "$(getprop ro.boot.flash.locked)"
 printf 'BL_VBMETA=%s\\n' "$(getprop ro.boot.vbmeta.device_state)"
 printf 'BL_VERITY=%s\\n' "$(getprop ro.boot.veritymode)"
 printf 'OEM_ALLOWED=%s\\n' "$(getprop sys.oem_unlock_allowed)"
+if [ -f ${PIDFILE} ] && kill -0 "$(cat ${PIDFILE} 2>/dev/null)" 2>/dev/null; then
+  printf 'DAEMON_ACTIVE=1\\n'
+else
+  printf 'DAEMON_ACTIVE=0\\n'
+fi
 printf '<<<SWAPS>>>\\n'
 cat /proc/swaps 2>/dev/null
 printf '<<<CONFIG>>>\\n'
@@ -426,6 +466,16 @@ tail -n 60 ${LOG_PATH} 2>/dev/null
     } else {
       showToast(firstLine || "Bypass command failed", "err");
     }
+    await refresh();
+  }
+
+  async function restoreRamdumpDefault() {
+    if (!hasKsu()) return;
+    draftCfg.DISABLE_MODEM_RAMDUMP = "0";
+    populateForm(draftCfg);
+    await saveConfig(false);
+    await ksuExec(`setprop persist.vendor.ssr.enable_ramdumps 1; [ -e /sys/module/subsystem_restart/parameters/enable_ramdumps ] && echo 1 > /sys/module/subsystem_restart/parameters/enable_ramdumps 2>/dev/null || true`);
+    showToast("Restored persist.vendor.ssr.enable_ramdumps=1 (reboot to restart ss_ramdump)", "ok");
     await refresh();
   }
 
@@ -465,7 +515,7 @@ chmod 0644 ${CONFIG_PATH}.tmp && mv ${CONFIG_PATH}.tmp ${CONFIG_PATH}`;
       bSave.disabled = false;
       bApply.disabled = false;
       if (aRes.errno === 0) {
-        showToast("Saved & applied live (ZRAM/BL spoof need reboot)", "ok");
+        showToast("Saved & applied live (ZRAM/BL/touchboost need reboot)", "ok");
       } else {
         showToast("Saved, but live apply returned an error", "warn");
       }
@@ -516,12 +566,13 @@ chmod 0644 ${CONFIG_PATH}.tmp && mv ${CONFIG_PATH}.tmp ${CONFIG_PATH}`;
     document.getElementById("btn-refresh").addEventListener("click", refresh);
     document.getElementById("btn-bypass-on").addEventListener("click", () => toggleBypass(true));
     document.getElementById("btn-bypass-off").addEventListener("click", () => toggleBypass(false));
+    document.getElementById("btn-restore-ramdump").addEventListener("click", restoreRamdumpDefault);
     document.getElementById("btn-save").addEventListener("click", () => saveConfig(false));
     document.getElementById("btn-save-apply").addEventListener("click", () => saveConfig(true));
     document.getElementById("btn-reset").addEventListener("click", () => {
       draftCfg = { ...DEFAULTS };
       populateForm(draftCfg);
-      showToast("Defaults loaded — tap Save & Apply to confirm");
+      showToast("Defaults loaded (only Bootloader Spoof ON) — tap Save & Apply");
     });
     document.getElementById("btn-clear-log").addEventListener("click", async () => {
       if (!hasKsu()) return;

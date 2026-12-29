@@ -14,7 +14,7 @@
         <p id="kernel-line" class="subtitle">Loading kernel info…</p>
       </div>
       <div class="topbar-actions">
-        <span class="version-pill">v1.1.0</span>
+        <span class="version-pill">v1.2.0</span>
         <button id="btn-refresh" class="icon-btn" type="button" title="Refresh status" aria-label="Refresh status">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -116,7 +116,7 @@
           <label class="row switch-row">
             <div>
               <span class="row-title">Spoof bootloader as locked</span>
-              <span class="row-sub">Sets green / locked / enforcing props at boot (reboot needed)</span>
+              <span class="row-sub">Only setting ON by default; sets props at boot (reboot needed)</span>
             </div>
             <input type="checkbox" data-key="HIDE_BL" class="switch" />
           </label>
@@ -127,13 +127,39 @@
             <div><span>veritymode</span><code id="p-bl-verity">--</code></div>
           </div>
         </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Fast Modem Recovery</h2>
+              <p class="hint">Skips 62 MB SDX55 modem ramdumps on crash so signal returns faster (does not prevent VPEv6 firmware crashes).</p>
+            </div>
+            <span id="ramdump-chip" class="chip chip-muted">--</span>
+          </div>
+          <label class="row switch-row">
+            <div>
+              <span class="row-title">Disable modem ramdumps</span>
+              <span class="row-sub">Sets persist.vendor.ssr.enable_ramdumps=0 &amp; stops ss_ramdump</span>
+            </div>
+            <input type="checkbox" data-key="DISABLE_MODEM_RAMDUMP" class="switch" />
+          </label>
+          <div class="live-row">
+            <span id="live-modem" class="live-pill">Live: --</span>
+            <button id="btn-restore-ramdump" class="btn btn-ghost btn-xs hidden" type="button">Restore Default (1)</button>
+          </div>
+        </div>
       </section>
 
       <!-- TUNING TAB -->
       <section id="tab-tuning" class="tab-panel">
+        <p class="panel-note">All tuning toggles start <strong>OFF</strong> (ROM/kernel defaults). Live values below are read once on open with zero background CPU usage.</p>
+
         <div class="card">
           <div class="card-head">
-            <h2>Network</h2>
+            <div>
+              <h2>Network</h2>
+              <span id="live-net" class="live-pill">Live: --</span>
+            </div>
             <input type="checkbox" data-key="NET" class="switch" aria-label="Enable network tuning" />
           </div>
           <div class="field-grid">
@@ -188,7 +214,10 @@
 
         <div class="card">
           <div class="card-head">
-            <h2>Memory &amp; MGLRU</h2>
+            <div>
+              <h2>Memory &amp; MGLRU</h2>
+              <span id="live-vm" class="live-pill">Live: --</span>
+            </div>
             <input type="checkbox" data-key="VM" class="switch" aria-label="Enable VM tuning" />
           </div>
           <div class="slider-group">
@@ -213,10 +242,11 @@
           <div class="card-head">
             <div>
               <h2>ZRAM</h2>
-              <p class="hint">Applies after reboot</p>
+              <span id="live-zram" class="live-pill">Live: --</span>
             </div>
             <input type="checkbox" data-key="ZRAM" class="switch" aria-label="Enable ZRAM setup" />
           </div>
+          <p class="hint" style="margin-top:-6px">Applies after reboot when enabled.</p>
           <label class="field">
             <span>Compression algorithm</span>
             <select data-key="ZRAM_ALGO">
@@ -236,7 +266,10 @@
 
         <div class="card">
           <div class="card-head">
-            <h2>Storage (I/O)</h2>
+            <div>
+              <h2>Storage (I/O)</h2>
+              <span id="live-io" class="live-pill">Live: --</span>
+            </div>
             <input type="checkbox" data-key="IO" class="switch" aria-label="Enable I/O tuning" />
           </div>
           <div class="field-grid">
@@ -269,7 +302,10 @@
 
         <div class="card">
           <div class="card-head">
-            <h2>CPU &amp; Overhead</h2>
+            <div>
+              <h2>CPU &amp; Overhead</h2>
+              <span id="live-cpu" class="live-pill">Live: --</span>
+            </div>
             <input type="checkbox" data-key="CPU" class="switch" aria-label="Enable CPU tuning" />
           </div>
           <label class="field">
@@ -298,14 +334,14 @@
           <label class="row switch-row">
             <div>
               <span class="row-title">Disable debug stats overhead</span>
-              <span class="row-sub">Turns off sched_schedstats &amp; exception-trace</span>
+              <span class="row-sub" id="live-debug">Turns off sched_schedstats &amp; exception-trace</span>
             </div>
             <input type="checkbox" data-key="DEBUG_OFF" class="switch" />
           </label>
           <label class="row switch-row">
             <div>
               <span class="row-title">Optional touch boost daemon</span>
-              <span class="row-sub">Off recommended (HyperOS already boosts on touch; reboot needed)</span>
+              <span class="row-sub">Off recommended (0 CPU usage; reboot needed)</span>
             </div>
             <input type="checkbox" data-key="TOUCHBOOST" class="switch" />
           </label>
@@ -326,7 +362,7 @@
 
         <div class="card">
           <div class="btn-row">
-            <button id="btn-reset" class="btn btn-secondary" type="button">Reset Defaults</button>
+            <button id="btn-reset" class="btn btn-secondary" type="button">Reset Defaults (All Off except BL)</button>
           </div>
         </div>
       </section>
@@ -346,6 +382,8 @@
             <div><span>BG / SysBG cap</span><code id="lv-uclamp">--</code></div>
             <div><span>USB charger</span><code id="lv-usb">--</code></div>
             <div><span>Manual flag</span><code id="lv-flag">--</code></div>
+            <div><span>Modem ramdump</span><code id="lv-ramdump">--</code></div>
+            <div><span>Background CPU</span><code id="lv-daemon">--</code></div>
           </div>
         </div>
 

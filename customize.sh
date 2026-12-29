@@ -22,6 +22,6 @@ set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/bypass.sh" 0 0 0755
 
-ui_print "- Bootloader spoof (HIDE_BL=1) and 80% bypass limit enabled by default"
+ui_print "- Defaults: only Bootloader spoof (HIDE_BL=1) is ON; all other tweaks start OFF"
 ui_print "- Tap Action button in manager anytime for live status"
 ui_print "- Safe mode: press Volume Down repeatedly during boot if needed"

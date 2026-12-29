@@ -3,6 +3,7 @@ MODDIR=${0%/*}
 . "$MODDIR/config.sh"
 LOG=/data/adb/munch618_tweaks.log
 FLAG=$MODDIR/bypass.flag
+PIDFILE=/data/adb/munch618_charge.pid
 
 log() { echo "$(date '+%H:%M:%S') $*" >> "$LOG"; }
 w() {
@@ -33,6 +34,13 @@ fi
 if [ "$HIDE_BL" = 1 ] && [ -n "$RP" ]; then
   $RP -n sys.oem_unlock_allowed 0 2>/dev/null
   log "ok   sys.oem_unlock_allowed = 0"
+fi
+
+if [ "$DISABLE_MODEM_RAMDUMP" = 1 ]; then
+  setprop persist.vendor.ssr.enable_ramdumps 0 2>/dev/null
+  /system/bin/stop vendor.ss_ramdump 2>/dev/null || true
+  w 0 /sys/module/subsystem_restart/parameters/enable_ramdumps
+  log "ok   modem ramdump disabled (persist.vendor.ssr.enable_ramdumps=0)"
 fi
 
 if [ "$NET" = 1 ]; then
@@ -120,7 +128,7 @@ if [ "$DEBUG_OFF" = 1 ]; then
   w 0 /proc/sys/debug/exception-trace
 fi
 
-# ---- Optional daemons ----
+# ---- Optional daemons (only started when enabled — 0 CPU when off) ----
 find_touch() {
   for e in /sys/class/input/event*; do
     case "$(cat "$e/device/name" 2>/dev/null)" in
@@ -151,10 +159,7 @@ touch_boost() {
   done
 }
 
-# True bypass charging + 80% charge limit daemon.
-# Uses kernel /sys/class/power_supply/battery/bypass_charging when present
-# (powers phone from charger without cycling battery; kernel enforces
-# safety cutoffs: unplug, <=15% SoC, >48C temp). Falls back to input_suspend.
+# True bypass charging + charge limit daemon.
 charge_daemon() {
   b=/sys/class/power_supply/battery
   u=/sys/class/power_supply/usb
@@ -187,13 +192,18 @@ charge_daemon() {
     [ -f "$FLAG" ] && manual=$(cat "$FLAG" 2>/dev/null || echo "$BYPASS_MANUAL")
 
     if [ "$present" != 1 ]; then
-      # Clear live manual flag on unplug so next plug-in charges normally
       if [ "$last_present" = 1 ] && [ -f "$FLAG" ]; then
         rm -f "$FLAG"
         log "charge: unplugged, cleared manual bypass flag"
       fi
       last_present=0
       [ "$once" = 1 ] && return 0
+      # Exit cleanly if nothing needs monitoring (zero idle CPU)
+      if [ "$CHARGE_LIMIT" != 1 ] && [ "$BYPASS_MANUAL" != 1 ] && [ ! -f "$FLAG" ]; then
+        rm -f "$PIDFILE"
+        log "charge: disabled, exiting daemon"
+        return 0
+      fi
       sleep 60
       continue
     fi
@@ -227,11 +237,41 @@ charge_daemon() {
   done
 }
 
+charge_running() {
+  [ -f "$PIDFILE" ] || return 1
+  oldpid=$(cat "$PIDFILE" 2>/dev/null)
+  [ -n "$oldpid" ] && kill -0 "$oldpid" 2>/dev/null
+}
+
+need_charge=0
+if [ "$CHARGE_LIMIT" = 1 ] || [ "$BYPASS_MANUAL" = 1 ] || [ -f "$FLAG" ]; then
+  need_charge=1
+fi
+
 if [ "$APPLY_NOW" = 1 ]; then
-  charge_daemon once
+  if [ "$need_charge" = 1 ]; then
+    charge_daemon once
+    if ! charge_running; then
+      charge_daemon &
+      echo $! > "$PIDFILE"
+    fi
+  else
+    if charge_running; then
+      kill "$(cat "$PIDFILE")" 2>/dev/null || true
+      rm -f "$PIDFILE"
+      log "charge: stopped daemon (disabled)"
+    fi
+    charge_daemon once
+  fi
   log "live apply finished"
   exit 0
 fi
 
 [ "$TOUCHBOOST" = 1 ] && touch_boost &
-charge_daemon &
+if [ "$need_charge" = 1 ]; then
+  charge_daemon &
+  echo $! > "$PIDFILE"
+else
+  rm -f "$PIDFILE"
+fi
+log "startup complete (charge_daemon=$need_charge, touchboost=$TOUCHBOOST)"
