@@ -98,7 +98,7 @@ stop_logger() {
     [ -r "$pf" ] || continue
     cmd=$(tr '\0' ' ' < "$pf" 2>/dev/null)
     case "$cmd" in
-      *"$LOGROOT/"*|*"logger.sh _monitor"*)
+      *"$LOGROOT/"*|*"logger.sh _monitor"*|*"logger.sh _logcat"*)
         targets="$targets $p"
         ;;
     esac
@@ -213,6 +213,25 @@ monitor_loop() {
   done
 }
 
+logcat_runner() {
+  dir=$1
+  out=$2
+  rot_kb=$3
+  rot_cnt=$4
+  shift 4
+  trap "" HUP
+  i=0
+  while [ "$i" -lt 20 ]; do
+    [ "$(getprop init.svc.logd 2>/dev/null)" = "running" ] && break
+    sleep 1
+    i=$((i + 1))
+  done
+  err="$dir/logcat_err.log"
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] starting logcat ($*) -> $out (logd=$(getprop init.svc.logd 2>/dev/null))" >> "$err"
+  # Keep stderr so any permission, SELinux, or flag failure is recorded.
+  exec logcat "$@" -v threadtime -f "$out" -r "$rot_kb" -n "$rot_cnt" </dev/null >/dev/null 2>>"$err"
+}
+
 start_logger() {
   ensure_logroot
   record_boot_info
@@ -245,12 +264,10 @@ start_logger() {
 
   # 2) Android crash + system + events buffers (built-in rotation, max ~12 MB)
   if command -v logcat >/dev/null 2>&1; then
-    spawn_detached "" logcat -b crash -b system -b events -v threadtime \
-      -f "$dir/logcat_sys.log" -r 4096 -n 2
+    spawn_detached "" sh "$MODDIR/logger.sh" _logcat "$dir" "$dir/logcat_sys.log" 4096 2 -b crash -b system -b events
 
     # 3) Radio buffer (max ~4 MB — catches SDX55 modem / Jio 5G drops)
-    spawn_detached "" logcat -b radio -v threadtime \
-      -f "$dir/logcat_radio.log" -r 2048 -n 1
+    spawn_detached "" sh "$MODDIR/logger.sh" _logcat "$dir" "$dir/logcat_radio.log" 2048 1 -b radio
   fi
 
   # 4) Lightweight 60s health snapshot + rotation + sync loop
@@ -354,5 +371,6 @@ case "${1:-status}" in
   export) export_logs ;;
   clear) clear_logs ;;
   _monitor) monitor_loop "$2" ;;
+  _logcat) shift; logcat_runner "$@" ;;
   *) echo "Usage: sh $MODDIR/logger.sh [start|stop|status|export|clear]"; exit 1 ;;
 esac

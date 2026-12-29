@@ -1,6 +1,6 @@
 id=orion_kernel_tweaks
 name=Orion Kernel Tweaks
-version=v1.2.2
-versionCode=122
+version=v1.2.3
+versionCode=123
 author=Cypher-Emm
 description=Companion tweaks + offline WebUI for Orion Kernel on POCO F4 (munch). Bootloader spoof & Fast Modem Recovery ON; all other settings stay at kernel defaults unless enabled.
