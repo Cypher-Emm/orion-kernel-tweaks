@@ -18,10 +18,17 @@ RP=$(command -v resetprop 2>/dev/null)
 [ -n "$RP" ] || [ ! -x /data/adb/ksu/bin/resetprop ] || RP=/data/adb/ksu/bin/resetprop
 [ -n "$RP" ] || [ ! -x /data/adb/ksud ] || RP="/data/adb/ksud resetprop"
 
-until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 5; done
-sleep 20   # let ROM init finish so values aren't overwritten
-: > "$LOG"
-log "starting Munch 6.18 Tweaks (kernel $(uname -r))"
+APPLY_NOW=0
+[ "${1:-}" = "--apply-now" ] && APPLY_NOW=1
+
+if [ "$APPLY_NOW" = 0 ]; then
+  until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 5; done
+  sleep 20   # let ROM init finish so values aren't overwritten
+  : > "$LOG"
+  log "starting Munch 6.18 Tweaks (kernel $(uname -r))"
+else
+  log "applying live settings from WebUI"
+fi
 
 if [ "$HIDE_BL" = 1 ] && [ -n "$RP" ]; then
   $RP -n sys.oem_unlock_allowed 0 2>/dev/null
@@ -80,7 +87,7 @@ zram_setup() {
   fi
   w 0 "$z/queue/read_ahead_kb"
 }
-[ "$ZRAM" = 1 ] && zram_setup
+[ "$ZRAM" = 1 ] && [ "$APPLY_NOW" = 0 ] && zram_setup
 
 if [ "$IO" = 1 ]; then
   for q in /sys/block/sd*/queue /sys/block/dm-*/queue; do
@@ -165,10 +172,15 @@ charge_daemon() {
     return
   fi
 
-  log "charge: using $mode ($n), limit=$CHARGE_LIMIT (${CUT_AT}%/${RESUME_AT}%), manual_default=$BYPASS_MANUAL"
+  once=0
+  [ "${1:-}" = "once" ] && once=1
+  if [ "$once" = 0 ]; then
+    log "charge: using $mode ($n), limit=$CHARGE_LIMIT (${CUT_AT}%/${RESUME_AT}%), manual_default=$BYPASS_MANUAL"
+  fi
   last_present=
 
   while true; do
+    [ -f "$MODDIR/config.sh" ] && . "$MODDIR/config.sh"
     present=$(cat "$u/present" 2>/dev/null || echo 0)
     cap=$(cat "$b/capacity" 2>/dev/null)
     manual=$BYPASS_MANUAL
@@ -181,6 +193,7 @@ charge_daemon() {
         log "charge: unplugged, cleared manual bypass flag"
       fi
       last_present=0
+      [ "$once" = 1 ] && return 0
       sleep 60
       continue
     fi
@@ -209,11 +222,16 @@ charge_daemon() {
         fi
       fi
     fi
+    [ "$once" = 1 ] && return 0
     sleep 30
   done
 }
 
-[ "$TOUCHBOOST" = 1 ] && touch_boost &
-if [ "$CHARGE_LIMIT" = 1 ] || [ "$BYPASS_MANUAL" = 1 ] || [ -f "$FLAG" ]; then
-  charge_daemon &
+if [ "$APPLY_NOW" = 1 ]; then
+  charge_daemon once
+  log "live apply finished"
+  exit 0
 fi
+
+[ "$TOUCHBOOST" = 1 ] && touch_boost &
+charge_daemon &

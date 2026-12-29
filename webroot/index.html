@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Munch 6.18 Tweaks</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Munch 6.18 Tweaks</h1>
+        <p id="kernel-line" class="subtitle">Loading kernel info…</p>
+      </div>
+      <div class="topbar-actions">
+        <span class="version-pill">v1.1.0</span>
+        <button id="btn-refresh" class="icon-btn" type="button" title="Refresh status" aria-label="Refresh status">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="env-banner" class="banner banner-warn hidden">
+      Preview mode: open this module inside BakaSU / KernelSU to read and apply live settings.
+    </div>
+
+    <div id="toast-banner" class="banner hidden" role="status" aria-live="polite"></div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" type="button" role="tab" data-tab="overview" aria-selected="true">Overview</button>
+      <button class="tab" type="button" role="tab" data-tab="tuning" aria-selected="false">Tuning</button>
+      <button class="tab" type="button" role="tab" data-tab="logs" aria-selected="false">Status &amp; Log</button>
+    </nav>
+
+    <main>
+      <!-- OVERVIEW TAB -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Battery</span>
+            <strong id="st-batt" class="stat-value">--%</strong>
+            <span id="st-batt-sub" class="stat-sub">--</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Power</span>
+            <strong id="st-pwr" class="stat-value">-- W</strong>
+            <span id="st-pwr-sub" class="stat-sub">--</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Bypass Charging</span>
+            <strong id="st-bypass" class="stat-value">--</strong>
+            <span id="st-bypass-sub" class="stat-sub">--</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Bootloader Spoof</span>
+            <strong id="st-bl" class="stat-value">--</strong>
+            <span id="st-bl-sub" class="stat-sub">--</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Live Bypass Charging</h2>
+              <p class="hint">Takes effect immediately. Auto-turns off on unplug, ≤15%, or &gt;48°C.</p>
+            </div>
+            <span id="bypass-chip" class="chip chip-muted">OFF</span>
+          </div>
+          <div class="btn-row">
+            <button id="btn-bypass-on" class="btn btn-primary" type="button">Turn Bypass ON</button>
+            <button id="btn-bypass-off" class="btn btn-secondary" type="button">Turn Bypass OFF</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Charging Limit</h2>
+          <label class="row switch-row">
+            <div>
+              <span class="row-title">Enable 80% charge limit</span>
+              <span class="row-sub">Uses true kernel bypass when supported, else input suspend</span>
+            </div>
+            <input type="checkbox" data-key="CHARGE_LIMIT" class="switch" />
+          </label>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>Stop charging at</span>
+              <strong id="val-CUT_AT">80%</strong>
+            </div>
+            <input type="range" min="50" max="100" step="1" data-key="CUT_AT" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>Resume charging at</span>
+              <strong id="val-RESUME_AT">75%</strong>
+            </div>
+            <input type="range" min="40" max="99" step="1" data-key="RESUME_AT" />
+          </div>
+
+          <label class="row switch-row">
+            <div>
+              <span class="row-title">Always bypass when plugged in</span>
+              <span class="row-sub">Overrides charge limit until toggled off</span>
+            </div>
+            <input type="checkbox" data-key="BYPASS_MANUAL" class="switch" />
+          </label>
+        </div>
+
+        <div class="card">
+          <h2>Bootloader Spoof</h2>
+          <label class="row switch-row">
+            <div>
+              <span class="row-title">Spoof bootloader as locked</span>
+              <span class="row-sub">Sets green / locked / enforcing props at boot (reboot needed)</span>
+            </div>
+            <input type="checkbox" data-key="HIDE_BL" class="switch" />
+          </label>
+          <div class="kv-grid compact">
+            <div><span>verifiedbootstate</span><code id="p-bl-state">--</code></div>
+            <div><span>flash.locked</span><code id="p-bl-locked">--</code></div>
+            <div><span>vbmeta.device_state</span><code id="p-bl-vbmeta">--</code></div>
+            <div><span>veritymode</span><code id="p-bl-verity">--</code></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TUNING TAB -->
+      <section id="tab-tuning" class="tab-panel">
+        <div class="card">
+          <div class="card-head">
+            <h2>Network</h2>
+            <input type="checkbox" data-key="NET" class="switch" aria-label="Enable network tuning" />
+          </div>
+          <div class="field-grid">
+            <label class="field">
+              <span>TCP congestion</span>
+              <select id="sel-TCP_CC" data-key="TCP_CC">
+                <option value="bbr">bbr</option>
+                <option value="cubic">cubic</option>
+                <option value="reno">reno</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Default qdisc</span>
+              <select data-key="DEFAULT_QDISC">
+                <option value="fq">fq</option>
+                <option value="fq_codel">fq_codel</option>
+                <option value="pfifo_fast">pfifo_fast</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>TCP Fast Open</span>
+              <select data-key="TCP_FASTOPEN">
+                <option value="3">3 (Client + Server)</option>
+                <option value="1">1 (Client only)</option>
+                <option value="2">2 (Server only)</option>
+                <option value="0">0 (Off)</option>
+              </select>
+            </label>
+          </div>
+          <details class="adv">
+            <summary>Advanced network buffers</summary>
+            <div class="field-grid">
+              <label class="field">
+                <span>netdev_max_backlog</span>
+                <input type="number" min="256" max="65536" data-key="NETDEV_BACKLOG" />
+              </label>
+              <label class="field">
+                <span>somaxconn</span>
+                <input type="number" min="128" max="65536" data-key="SOMAXCONN" />
+              </label>
+              <label class="field">
+                <span>tcp_max_syn_backlog</span>
+                <input type="number" min="128" max="65536" data-key="SYN_BACKLOG" />
+              </label>
+              <label class="field">
+                <span>tcp_fin_timeout (s)</span>
+                <input type="number" min="5" max="120" data-key="FIN_TIMEOUT" />
+              </label>
+            </div>
+          </details>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Memory &amp; MGLRU</h2>
+            <input type="checkbox" data-key="VM" class="switch" aria-label="Enable VM tuning" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>Swappiness</span>
+              <strong id="val-SWAPPINESS">100</strong>
+            </div>
+            <input type="range" min="0" max="200" step="5" data-key="SWAPPINESS" />
+          </div>
+          <label class="field">
+            <span>MGLRU min TTL (ms)</span>
+            <select data-key="MGLRU_MIN_TTL">
+              <option value="0">0 (Disabled)</option>
+              <option value="500">500</option>
+              <option value="1000">1000 (Recommended)</option>
+              <option value="2000">2000</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>ZRAM</h2>
+              <p class="hint">Applies after reboot</p>
+            </div>
+            <input type="checkbox" data-key="ZRAM" class="switch" aria-label="Enable ZRAM setup" />
+          </div>
+          <label class="field">
+            <span>Compression algorithm</span>
+            <select data-key="ZRAM_ALGO">
+              <option value="lz4">lz4 (Fast, low battery)</option>
+              <option value="zstd">zstd (Higher compression)</option>
+              <option value="lzo-rle">lzo-rle</option>
+            </select>
+          </label>
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>ZRAM size (% of RAM)</span>
+              <strong id="val-ZRAM_PERCENT">50%</strong>
+            </div>
+            <input type="range" min="25" max="100" step="5" data-key="ZRAM_PERCENT" />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Storage (I/O)</h2>
+            <input type="checkbox" data-key="IO" class="switch" aria-label="Enable I/O tuning" />
+          </div>
+          <div class="field-grid">
+            <label class="field">
+              <span>I/O scheduler</span>
+              <select data-key="IO_SCHED">
+                <option value="mq-deadline">mq-deadline</option>
+                <option value="bfq">bfq</option>
+                <option value="none">none</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Read ahead (KB)</span>
+              <select data-key="READ_AHEAD">
+                <option value="128">128</option>
+                <option value="256">256 (Recommended)</option>
+                <option value="512">512</option>
+                <option value="1024">1024</option>
+              </select>
+            </label>
+          </div>
+          <details class="adv">
+            <summary>Advanced F2FS setting</summary>
+            <label class="field">
+              <span>cp_interval (leave blank for default)</span>
+              <input type="number" min="0" max="600" placeholder="Kernel default" data-key="F2FS_CP_INTERVAL" />
+            </label>
+          </details>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>CPU &amp; Overhead</h2>
+            <input type="checkbox" data-key="CPU" class="switch" aria-label="Enable CPU tuning" />
+          </div>
+          <label class="field">
+            <span>schedutil rate limit (µs)</span>
+            <select data-key="RATE_LIMIT_US">
+              <option value="1000">1000 (Snappier)</option>
+              <option value="2000">2000 (Balanced)</option>
+              <option value="4000">4000 (Battery)</option>
+              <option value="10000">10000 (Max idle)</option>
+            </select>
+          </label>
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>Background app cap (uclamp.max)</span>
+              <strong id="val-BG_UCLAMP_MAX">50</strong>
+            </div>
+            <input type="range" min="10" max="100" step="5" data-key="BG_UCLAMP_MAX" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>System background cap</span>
+              <strong id="val-SYSBG_UCLAMP_MAX">60</strong>
+            </div>
+            <input type="range" min="10" max="100" step="5" data-key="SYSBG_UCLAMP_MAX" />
+          </div>
+          <label class="row switch-row">
+            <div>
+              <span class="row-title">Disable debug stats overhead</span>
+              <span class="row-sub">Turns off sched_schedstats &amp; exception-trace</span>
+            </div>
+            <input type="checkbox" data-key="DEBUG_OFF" class="switch" />
+          </label>
+          <label class="row switch-row">
+            <div>
+              <span class="row-title">Optional touch boost daemon</span>
+              <span class="row-sub">Off recommended (HyperOS already boosts on touch; reboot needed)</span>
+            </div>
+            <input type="checkbox" data-key="TOUCHBOOST" class="switch" />
+          </label>
+          <details class="adv">
+            <summary>Touch boost tuning</summary>
+            <div class="field-grid">
+              <label class="field">
+                <span>Boost uclamp.min</span>
+                <input type="number" min="10" max="100" data-key="BOOST_UCLAMP" />
+              </label>
+              <label class="field">
+                <span>Duration (seconds)</span>
+                <input type="number" min="0.5" max="5" step="0.5" data-key="BOOST_SECONDS" />
+              </label>
+            </div>
+          </details>
+        </div>
+
+        <div class="card">
+          <div class="btn-row">
+            <button id="btn-reset" class="btn btn-secondary" type="button">Reset Defaults</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STATUS & LOG TAB -->
+      <section id="tab-logs" class="tab-panel">
+        <div class="card">
+          <h2>Active Kernel Values</h2>
+          <div class="kv-grid">
+            <div><span>TCP / Qdisc</span><code id="lv-net">--</code></div>
+            <div><span>Fast Open</span><code id="lv-tfo">--</code></div>
+            <div><span>Swappiness</span><code id="lv-swap">--</code></div>
+            <div><span>MGLRU / TTL</span><code id="lv-mglru">--</code></div>
+            <div><span>ZRAM algo</span><code id="lv-zram">--</code></div>
+            <div><span>I/O sched / RA</span><code id="lv-io">--</code></div>
+            <div><span>schedutil rate</span><code id="lv-rate">--</code></div>
+            <div><span>BG / SysBG cap</span><code id="lv-uclamp">--</code></div>
+            <div><span>USB charger</span><code id="lv-usb">--</code></div>
+            <div><span>Manual flag</span><code id="lv-flag">--</code></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Swap / ZRAM Table</h2>
+          <pre id="swaps-box" class="log-box small">--</pre>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Module Log</h2>
+            <button id="btn-clear-log" class="btn btn-ghost btn-sm" type="button">Clear</button>
+          </div>
+          <pre id="log-box" class="log-box">No log entries yet.</pre>
+        </div>
+      </section>
+    </main>
+
+    <!-- Sticky Save Bar -->
+    <div id="save-bar" class="save-bar hidden">
+      <div class="save-bar-text">
+        <strong>Unsaved changes</strong>
+        <span>Save writes config.sh</span>
+      </div>
+      <div class="save-bar-actions">
+        <button id="btn-save" class="btn btn-secondary btn-sm" type="button">Save</button>
+        <button id="btn-save-apply" class="btn btn-primary btn-sm" type="button">Save &amp; Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
