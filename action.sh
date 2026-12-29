@@ -43,7 +43,7 @@ for p in ro.boot.verifiedbootstate ro.boot.flash.locked ro.boot.vbmeta.device_st
 done
 
 echo "== Recent Log =="
-grep -E "FAIL|zram|charge:|touchboost|starting|startup|modem|live apply" /data/adb/orion_kernel_tweaks.log 2>/dev/null | tail -n 20
+grep -E "FAIL|zram|charge:|touchboost|starting|startup|modem|logger:|live apply" /data/adb/orion_kernel_tweaks.log 2>/dev/null | tail -n 20
 echo ""
 echo "Tip: open the WebUI button on the module card, or toggle bypass in Termux:"
 echo "  su -c 'sh $MODDIR/bypass.sh on|off|status'"

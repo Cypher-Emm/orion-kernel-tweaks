@@ -489,6 +489,13 @@ if [ -f ${PIDFILE} ] && kill -0 "$(cat ${PIDFILE} 2>/dev/null)" 2>/dev/null; the
 else
   printf 'DAEMON_ACTIVE=0\\n'
 fi
+if [ -f "$MODDIR/logger.sh" ]; then
+  sh "$MODDIR/logger.sh" status 2>/dev/null | while IFS= read -r l; do
+    [ -n "$l" ] && printf 'LOG_%s\\n' "$l"
+  done
+else
+  printf 'LOG_running=0\\n'
+fi
 printf '<<<SWAPS>>>\\n'
 cat /proc/swaps 2>/dev/null
 printf '<<<CONFIG>>>\\n'
@@ -594,14 +601,39 @@ chmod 0644 ${CONFIG_PATH}.tmp && mv ${CONFIG_PATH}.tmp ${CONFIG_PATH}`;
     const bStop = document.getElementById("btn-logger-stop");
     bStart.disabled = true;
     bStop.disabled = true;
-    // Persist LOGGER=1/0 so logging auto-resumes after a random reboot
-    draftCfg.LOGGER = on ? "1" : "0";
-    await saveConfig(false);
+    bStart.textContent = on ? "Starting…" : "Start Logger";
+    bStop.textContent = on ? "Stop Logger" : "Stopping…";
+
+    // Persist LOGGER=1/0 so logging auto-resumes after a random reboot,
+    // without silently saving unrelated unsaved tuning changes.
+    const nextVal = on ? "1" : "0";
+    const persistCfg = sanitizeConfig({ ...savedCfg, LOGGER: nextVal });
+    const content = buildConfigFile(persistCfg);
+    const writeCmd = `cat <<'ORION_CFG_EOF' > ${CONFIG_PATH}.tmp
+${content}ORION_CFG_EOF
+chmod 0644 ${CONFIG_PATH}.tmp && mv ${CONFIG_PATH}.tmp ${CONFIG_PATH}`;
+    const wRes = await ksuExec(writeCmd);
+    if (wRes.errno === 0) {
+      savedCfg.LOGGER = nextVal;
+      draftCfg.LOGGER = nextVal;
+      updateDirtyBar();
+    }
+
     const res = await ksuExec(`sh ${MODDIR}/logger.sh ${on ? "start" : "stop"}`);
     bStart.disabled = false;
     bStop.disabled = false;
-    const msg = (res.stdout || res.stderr || "").split(/\r?\n/)[0].trim();
-    showToast(msg || (on ? "Logger started" : "Logger stopped"), res.errno === 0 ? "ok" : "err");
+    bStart.textContent = "Start Logger";
+    bStop.textContent = "Stop Logger";
+
+    const out = (res.stdout || res.stderr || "").trim();
+    const firstLine = out.split(/\r?\n/)[0].trim();
+    if (res.errno === 0) {
+      showToast(firstLine || (on ? "Logger started" : "Logger stopped"), "ok");
+    } else {
+      const errMsg = firstLine || `Logger failed (exit ${res.errno})`;
+      setText("logger-state-text", `Error — ${errMsg}`);
+      showToast(errMsg, "err");
+    }
     await refresh();
   }
 

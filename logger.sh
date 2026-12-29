@@ -6,7 +6,11 @@
 #
 # Usage: sh logger.sh [start|stop|status|export|clear]
 
-MODDIR=${0%/*}
+case "$0" in
+  */*) MODDIR=${0%/*} ;;
+  *) MODDIR=/data/adb/modules/orion_kernel_tweaks ;;
+esac
+MODDIR=$(CDPATH= cd -- "$MODDIR" 2>/dev/null && pwd || echo /data/adb/modules/orion_kernel_tweaks)
 LOGROOT=/data/adb/orion_logs
 BOOTLOG=$LOGROOT/boot_history.log
 LAST_BOOTID=$LOGROOT/last_boot_id
@@ -18,7 +22,9 @@ KMSG_MAX_BYTES=8388608     # 8 MB (+ kmsg.prev.log => max ~16 MB)
 SNAP_MAX_BYTES=2097152     # 2 MB (+ snapshot.prev.log => max ~4 MB)
 SNAP_INTERVAL=60           # seconds
 
-mkdir -p "$LOGROOT"
+ensure_logroot() {
+  mkdir -p "$LOGROOT"
+}
 
 pid_matches_logger() {
   p=$1
@@ -62,7 +68,20 @@ stop_logger() {
   echo "Logger stopped"
 }
 
+count_alive_pids() {
+  cnt=0
+  if [ -f "$PIDFILE" ]; then
+    while read -r p; do
+      if pid_matches_logger "$p"; then
+        cnt=$((cnt + 1))
+      fi
+    done < "$PIDFILE"
+  fi
+  echo "$cnt"
+}
+
 record_boot_info() {
+  ensure_logroot
   bid=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown)
   prev=$(cat "$LAST_BOOTID" 2>/dev/null || echo "")
   if [ "$bid" != "$prev" ]; then
@@ -83,7 +102,8 @@ record_boot_info() {
 }
 
 prune_sessions() {
-  count=$(ls -1d "$LOGROOT"/session_* 2>/dev/null | wc -l)
+  count=$(ls -1d "$LOGROOT"/session_* 2>/dev/null | wc -l | tr -d ' ')
+  [ -n "$count" ] || count=0
   if [ "$count" -gt "$MAX_SESSIONS" ]; then
     drop=$((count - MAX_SESSIONS))
     ls -1d "$LOGROOT"/session_* 2>/dev/null | sort | head -n "$drop" | while read -r d; do
@@ -103,7 +123,7 @@ write_snapshot() {
     echo "batt: cap=$(cat $b/capacity 2>/dev/null)% status=$(cat $b/status 2>/dev/null) temp=$(cat $b/temp 2>/dev/null) volt=$(cat $b/voltage_now 2>/dev/null) curr=$(cat $b/current_now 2>/dev/null) usb=$(cat $u/present 2>/dev/null) bypass=$(cat $b/bypass_charging 2>/dev/null)"
     hot=""
     for z in /sys/class/thermal/thermal_zone*; do
-      t=$(cat "$z/temp" 2>/dev/null || continue)
+      t=$(cat "$z/temp" 2>/dev/null) || continue
       case "$t" in ''|*[!0-9-]*) continue ;; esac
       if [ "$t" -ge 40000 ]; then
         ty=$(cat "$z/type" 2>/dev/null || echo "${z##*/}")
@@ -115,14 +135,14 @@ write_snapshot() {
 
   # Rotate kmsg.log in-place (O_APPEND stays valid after truncation)
   if [ -f "$dir/kmsg.log" ]; then
-    ksz=$(wc -c < "$dir/kmsg.log" 2>/dev/null || echo 0)
+    ksz=$(wc -c < "$dir/kmsg.log" 2>/dev/null | tr -d ' ')
     if [ "${ksz:-0}" -gt "$KMSG_MAX_BYTES" ]; then
       cp -f "$dir/kmsg.log" "$dir/kmsg.prev.log" 2>/dev/null || true
       : > "$dir/kmsg.log"
     fi
   fi
   if [ -f "$snap" ]; then
-    ssz=$(wc -c < "$snap" 2>/dev/null || echo 0)
+    ssz=$(wc -c < "$snap" 2>/dev/null | tr -d ' ')
     if [ "${ssz:-0}" -gt "$SNAP_MAX_BYTES" ]; then
       cp -f "$snap" "$dir/snapshot.prev.log" 2>/dev/null || true
       : > "$snap"
@@ -142,15 +162,17 @@ monitor_loop() {
 }
 
 start_logger() {
+  ensure_logroot
   record_boot_info
   if is_running; then
-    echo "Logger already running ($(cat "$STATE" 2>/dev/null))"
+    pid_count=$(count_alive_pids)
+    echo "Logger already running ($pid_count PIDs, $(cat "$STATE" 2>/dev/null))"
     return 0
   fi
   rm -f "$PIDFILE"
   ts=$(date '+%Y%m%d_%H%M%S')
   dir="$LOGROOT/session_${ts}"
-  mkdir -p "$dir"
+  mkdir -p "$dir" || { echo "Error: cannot create $dir" >&2; return 1; }
   echo "$dir" > "$STATE"
   {
     echo "started=$(date '+%Y-%m-%d %H:%M:%S')"
@@ -188,26 +210,33 @@ start_logger() {
   echo $! >> "$PIDFILE"
 
   prune_sessions
-  echo "Logger started ($dir)"
+  sleep 1
+  pid_count=$(count_alive_pids)
+  if [ "$pid_count" -gt 0 ]; then
+    echo "Logger started ($pid_count PIDs, $dir)"
+    return 0
+  else
+    rm -f "$PIDFILE" "$STATE"
+    echo "Error: logger processes exited immediately" >&2
+    return 1
+  fi
 }
 
 status_logger() {
-  sessions=$(ls -1d "$LOGROOT"/session_* 2>/dev/null | wc -l)
-  size_kb=$(du -sk "$LOGROOT" 2>/dev/null | awk '{print $1}')
-  [ -n "$size_kb" ] || size_kb=0
+  sessions=0
+  size_kb=0
+  if [ -d "$LOGROOT" ]; then
+    sessions=$(ls -1d "$LOGROOT"/session_* 2>/dev/null | wc -l | tr -d ' ')
+    [ -n "$sessions" ] || sessions=0
+    size_kb=$(du -sk "$LOGROOT" 2>/dev/null | awk '{print $1}')
+    [ -n "$size_kb" ] || size_kb=0
+  fi
   last_br=$(getprop ro.boot.bootreason)
   [ -n "$last_br" ] || last_br=$(getprop sys.boot.reason)
   [ -n "$last_br" ] || last_br=$(getprop vendor.boot.reason)
   [ -n "$last_br" ] || last_br=$(getprop sys.boot.reason.last)
   [ -n "$last_br" ] || last_br="n/a"
-  pid_count=0
-  if [ -f "$PIDFILE" ]; then
-    while read -r p; do
-      if pid_matches_logger "$p"; then
-        pid_count=$((pid_count + 1))
-      fi
-    done < "$PIDFILE"
-  fi
+  pid_count=$(count_alive_pids)
   active=$(cat "$STATE" 2>/dev/null || echo none)
   kmsg_kb=0
   lcat_kb=0
