@@ -6,7 +6,8 @@
   const LOG_PATH = "/data/adb/orion_kernel_tweaks.log";
   const PIDFILE = "/data/adb/orion_charge.pid";
 
-  // Defaults: HIDE_BL and DISABLE_MODEM_RAMDUMP ON; everything else OFF.
+  // Defaults: ONLY HIDE_BL and DISABLE_MODEM_RAMDUMP are ON.
+  // All optional sections stay OFF and match underlying 6.18.71-Orion defaults.
   const DEFAULTS = {
     HIDE_BL: "1",
     CHARGE_LIMIT: "0",
@@ -16,27 +17,27 @@
     DISABLE_MODEM_RAMDUMP: "1",
     LOGGER: "0",
     NET: "0",
-    TCP_CC: "bbr",
-    DEFAULT_QDISC: "fq",
-    TCP_FASTOPEN: "3",
-    NETDEV_BACKLOG: "5000",
-    SOMAXCONN: "4096",
-    SYN_BACKLOG: "4096",
-    FIN_TIMEOUT: "20",
+    TCP_CC: "cubic",
+    DEFAULT_QDISC: "pfifo_fast",
+    TCP_FASTOPEN: "1",
+    NETDEV_BACKLOG: "",
+    SOMAXCONN: "",
+    SYN_BACKLOG: "",
+    FIN_TIMEOUT: "",
     VM: "0",
-    SWAPPINESS: "100",
-    MGLRU_MIN_TTL: "1000",
+    SWAPPINESS: "60",
+    MGLRU_MIN_TTL: "0",
     ZRAM: "0",
-    ZRAM_ALGO: "lz4",
-    ZRAM_PERCENT: "50",
+    ZRAM_ALGO: "lzo-rle",
+    ZRAM_PERCENT: "0",
     IO: "0",
     IO_SCHED: "mq-deadline",
-    READ_AHEAD: "256",
+    READ_AHEAD: "128",
     F2FS_CP_INTERVAL: "",
     CPU: "0",
-    RATE_LIMIT_US: "2000",
-    BG_UCLAMP_MAX: "50",
-    SYSBG_UCLAMP_MAX: "60",
+    RATE_LIMIT_US: "1000",
+    BG_UCLAMP_MAX: "100",
+    SYSBG_UCLAMP_MAX: "100",
     TOUCHBOOST: "0",
     BOOST_UCLAMP: "40",
     BOOST_SECONDS: "1.5",
@@ -56,7 +57,7 @@
     ZRAM_ALGO: /^(lz4|zstd|lzo-rle|lzo)$/,
     IO_SCHED: /^(mq-deadline|bfq|none)$/,
     READ_AHEAD: /^(128|256|512|1024)$/,
-    RATE_LIMIT_US: /^(1000|2000|4000|10000)$/,
+    RATE_LIMIT_US: /^(500|1000|2000|4000|10000)$/,
   };
 
   let savedCfg = { ...DEFAULTS };
@@ -140,20 +141,28 @@
       if (Number.isNaN(n)) return String(fallback);
       return String(Math.min(max, Math.max(min, n)));
     };
+    const clampOptInt = (v, min, max) => {
+      const s = String(v ?? "").trim();
+      if (!s) return "";
+      const n = parseInt(s, 10);
+      if (Number.isNaN(n)) return "";
+      return String(Math.min(max, Math.max(min, n)));
+    };
     const c = { ...DEFAULTS };
     for (const k of BOOL_KEYS) {
       c[k] = cfg[k] === "1" ? "1" : "0";
     }
     c.CUT_AT = clampInt(cfg.CUT_AT, 50, 100, 80);
     c.RESUME_AT = clampInt(cfg.RESUME_AT, 40, Math.max(40, Number(c.CUT_AT) - 1), 75);
-    c.NETDEV_BACKLOG = clampInt(cfg.NETDEV_BACKLOG, 256, 65536, 5000);
-    c.SOMAXCONN = clampInt(cfg.SOMAXCONN, 128, 65536, 4096);
-    c.SYN_BACKLOG = clampInt(cfg.SYN_BACKLOG, 128, 65536, 4096);
-    c.FIN_TIMEOUT = clampInt(cfg.FIN_TIMEOUT, 5, 120, 20);
-    c.SWAPPINESS = clampInt(cfg.SWAPPINESS, 0, 200, 100);
-    c.ZRAM_PERCENT = clampInt(cfg.ZRAM_PERCENT, 25, 100, 50);
-    c.BG_UCLAMP_MAX = clampInt(cfg.BG_UCLAMP_MAX, 10, 100, 50);
-    c.SYSBG_UCLAMP_MAX = clampInt(cfg.SYSBG_UCLAMP_MAX, 10, 100, 60);
+    c.NETDEV_BACKLOG = clampOptInt(cfg.NETDEV_BACKLOG, 256, 65536);
+    c.SOMAXCONN = clampOptInt(cfg.SOMAXCONN, 128, 65536);
+    c.SYN_BACKLOG = clampOptInt(cfg.SYN_BACKLOG, 128, 65536);
+    c.FIN_TIMEOUT = clampOptInt(cfg.FIN_TIMEOUT, 5, 120);
+    c.SWAPPINESS = clampInt(cfg.SWAPPINESS, 0, 200, 60);
+    const zp = parseInt(cfg.ZRAM_PERCENT, 10);
+    c.ZRAM_PERCENT = (!Number.isNaN(zp) && zp >= 25 && zp <= 100) ? String(zp) : "0";
+    c.BG_UCLAMP_MAX = clampInt(cfg.BG_UCLAMP_MAX, 10, 100, 100);
+    c.SYSBG_UCLAMP_MAX = clampInt(cfg.SYSBG_UCLAMP_MAX, 10, 100, 100);
     c.BOOST_UCLAMP = clampInt(cfg.BOOST_UCLAMP, 10, 100, 40);
 
     const bsec = parseFloat(cfg.BOOST_SECONDS);
@@ -236,9 +245,16 @@ DEBUG_OFF=${c.DEBUG_OFF}
     setText("val-CUT_AT", `${draftCfg.CUT_AT}%`);
     setText("val-RESUME_AT", `${draftCfg.RESUME_AT}%`);
     setText("val-SWAPPINESS", draftCfg.SWAPPINESS);
-    setText("val-ZRAM_PERCENT", `${draftCfg.ZRAM_PERCENT}%`);
-    setText("val-BG_UCLAMP_MAX", draftCfg.BG_UCLAMP_MAX);
-    setText("val-SYSBG_UCLAMP_MAX", draftCfg.SYSBG_UCLAMP_MAX);
+    setText("val-ZRAM_PERCENT", Number(draftCfg.ZRAM_PERCENT) >= 25 ? `${draftCfg.ZRAM_PERCENT}%` : "Default");
+    setText("val-BG_UCLAMP_MAX", Number(draftCfg.BG_UCLAMP_MAX) >= 100 ? "max (Default)" : draftCfg.BG_UCLAMP_MAX);
+    setText("val-SYSBG_UCLAMP_MAX", Number(draftCfg.SYSBG_UCLAMP_MAX) >= 100 ? "max (Default)" : draftCfg.SYSBG_UCLAMP_MAX);
+  }
+
+  function syncSectionStates() {
+    document.querySelectorAll("[data-section]").forEach((card) => {
+      const k = card.dataset.section;
+      card.classList.toggle("card-off", draftCfg[k] !== "1");
+    });
   }
 
   function populateForm(cfg) {
@@ -252,6 +268,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
       }
     });
     updateSliderLabels();
+    syncSectionStates();
     updateDirtyBar();
   }
 
@@ -353,11 +370,37 @@ DEBUG_OFF=${c.DEBUG_OFF}
     setText("lv-usb", `present=${kv.USB_PRESENT || "--"} fast=${kv.USB_FAST || "--"} pd=${kv.USB_PD || "--"}`);
     setText("lv-flag", kv.MANUAL_FLAG || "unset");
     const logRun = kv.LOG_running === "1";
+    const logPids = kv.LOG_pids || "0";
     const logSess = kv.LOG_sessions || "0";
     const logMb = ((Number(kv.LOG_size_kb) || 0) / 1024).toFixed(1);
-    const logBr = kv.LOG_last_bootreason || "unknown";
-    setText("logger-chip", logRun ? "RUNNING" : "OFF", logRun ? "chip-ok" : "chip-muted");
-    setText("live-logger", `Sessions: ${logSess} • ${logMb} MB • Boot: ${logBr}`);
+    const logBr = kv.LOG_last_bootreason || "n/a";
+    const kmsgKb = kv.LOG_kmsg_kb || "0";
+    const lcatKb = kv.LOG_lcat_kb || "0";
+    const snapKb = kv.LOG_snap_kb || "0";
+
+    const logCard = document.getElementById("logger-card");
+    const logStateEl = document.getElementById("logger-state-text");
+    const bStart = document.getElementById("btn-logger-start");
+    const bStop = document.getElementById("btn-logger-stop");
+
+    logCard.classList.toggle("card-active", logRun);
+    setText("logger-chip", logRun ? "● RUNNING" : "● STOPPED", logRun ? "chip-ok" : "chip-muted");
+    logStateEl.classList.toggle("running", logRun);
+    logStateEl.textContent = logRun
+      ? `Active — recording kmsg, logcat & snapshots (${logPids} PIDs)`
+      : "Stopped — 0 background processes (0 CPU)";
+    bStart.disabled = logRun;
+    bStart.textContent = logRun ? "Running…" : "Start Logger";
+    bStop.disabled = !logRun;
+    bStop.classList.toggle("btn-danger", logRun);
+    bStop.classList.toggle("btn-secondary", !logRun);
+
+    setText(
+      "live-logger",
+      logRun
+        ? `kmsg ${kmsgKb} KB • logcat ${lcatKb} KB • snap ${snapKb} KB • Boot: ${logBr}`
+        : `Sessions: ${logSess} • Total: ${logMb} MB • Boot: ${logBr}`
+    );
 
     setText("lv-ramdump", `${rdEnabled} (${ssSvc})`);
     const activeList = [];
@@ -614,6 +657,7 @@ chmod 0644 ${CONFIG_PATH}.tmp && mv ${CONFIG_PATH}.tmp ${CONFIG_PATH}`;
           if (cEl) cEl.value = draftCfg.CUT_AT;
         }
         updateSliderLabels();
+        syncSectionStates();
         updateDirtyBar();
       });
     });

@@ -45,37 +45,31 @@ fi
 
 if [ "$NET" = 1 ]; then
   N=/proc/sys/net
-  w "$DEFAULT_QDISC"   "$N/core/default_qdisc"
-  w "$TCP_CC"          "$N/ipv4/tcp_congestion_control"
-  w "$TCP_FASTOPEN"    "$N/ipv4/tcp_fastopen"
-  w "$NETDEV_BACKLOG"  "$N/core/netdev_max_backlog"
-  w "$SOMAXCONN"       "$N/core/somaxconn"
-  w "$SYN_BACKLOG"     "$N/ipv4/tcp_max_syn_backlog"
-  w "$FIN_TIMEOUT"     "$N/ipv4/tcp_fin_timeout"
-  w 1                  "$N/ipv4/tcp_mtu_probing"
-  w 1                  "$N/ipv4/tcp_no_metrics_save"
-  w 0                  "$N/ipv4/tcp_slow_start_after_idle"
+  [ -n "$DEFAULT_QDISC" ]   && w "$DEFAULT_QDISC"   "$N/core/default_qdisc"
+  [ -n "$TCP_CC" ]          && w "$TCP_CC"          "$N/ipv4/tcp_congestion_control"
+  [ -n "$TCP_FASTOPEN" ]    && w "$TCP_FASTOPEN"    "$N/ipv4/tcp_fastopen"
+  [ -n "$NETDEV_BACKLOG" ]  && w "$NETDEV_BACKLOG"  "$N/core/netdev_max_backlog"
+  [ -n "$SOMAXCONN" ]       && w "$SOMAXCONN"       "$N/core/somaxconn"
+  [ -n "$SYN_BACKLOG" ]     && w "$SYN_BACKLOG"     "$N/ipv4/tcp_max_syn_backlog"
+  [ -n "$FIN_TIMEOUT" ]     && w "$FIN_TIMEOUT"     "$N/ipv4/tcp_fin_timeout"
 fi
 
 if [ "$VM" = 1 ]; then
   V=/proc/sys/vm
-  w "$SWAPPINESS" "$V/swappiness"
-  w 0   "$V/page-cluster"
-  w 80  "$V/vfs_cache_pressure"
-  w 20  "$V/dirty_ratio"
-  w 5   "$V/dirty_background_ratio"
-  w 10  "$V/stat_interval"
-  w 0   "$V/compaction_proactiveness"
-  w 0   "$V/watermark_boost_factor"
-  w y   /sys/kernel/mm/lru_gen/enabled
-  w "$MGLRU_MIN_TTL" /sys/kernel/mm/lru_gen/min_ttl_ms
+  [ -n "$SWAPPINESS" ]    && w "$SWAPPINESS" "$V/swappiness"
+  [ -n "$MGLRU_MIN_TTL" ] && w "$MGLRU_MIN_TTL" /sys/kernel/mm/lru_gen/min_ttl_ms
 fi
 
 zram_setup() {
   z=/sys/block/zram0
   dev=/dev/block/zram0
   [ -e "$z" ] || { log "zram: not present"; return; }
-  size=$(awk -v p="$ZRAM_PERCENT" '/MemTotal/{printf "%.0f", $2*1024*p/100}' /proc/meminfo)
+  if [ -n "$ZRAM_PERCENT" ] && [ "$ZRAM_PERCENT" != 0 ]; then
+    size=$(awk -v p="$ZRAM_PERCENT" '/MemTotal/{printf "%.0f", $2*1024*p/100}' /proc/meminfo)
+  else
+    size=$(cat "$z/disksize" 2>/dev/null)
+  fi
+  [ -n "$size" ] && [ "$size" != 0 ] || { log "zram: unknown size, keeping default"; return; }
   back=$(cat "$z/backing_dev" 2>/dev/null)
   swapoff "$dev" 2>/dev/null
   if grep -q zram0 /proc/swaps; then
@@ -83,44 +77,52 @@ zram_setup() {
     return
   fi
   w 1 "$z/reset"
-  w "$ZRAM_ALGO" "$z/comp_algorithm"
+  [ -n "$ZRAM_ALGO" ] && w "$ZRAM_ALGO" "$z/comp_algorithm"
   [ -n "$back" ] && [ "$back" != none ] && w "$back" "$z/backing_dev"
   w "$size" "$z/disksize"
   mkswap "$dev" >/dev/null 2>&1
   swapon -p 32758 "$dev" 2>/dev/null || swapon "$dev" 2>/dev/null
   if grep -q zram0 /proc/swaps; then
-    log "zram: active ($ZRAM_ALGO, ${ZRAM_PERCENT}%)"
+    log "zram: active ($ZRAM_ALGO, ${size} bytes)"
   else
     log "zram: FAIL swapon"
   fi
-  w 0 "$z/queue/read_ahead_kb"
 }
 [ "$ZRAM" = 1 ] && [ "$APPLY_NOW" = 0 ] && zram_setup
 
 if [ "$IO" = 1 ]; then
-  for q in /sys/block/sd*/queue /sys/block/dm-*/queue; do
-    [ -e "$q" ] || continue
-    w 0 "$q/iostats"
-    w 0 "$q/add_random"
-    w "$READ_AHEAD" "$q/read_ahead_kb"
-  done
-  for q in /sys/block/sd*/queue; do
-    [ -e "$q" ] || continue
-    w "$IO_SCHED" "$q/scheduler"
-  done
-  for f in /sys/fs/f2fs/*; do
-    [ -e "$f" ] || continue
-    w 0 "$f/iostat_enable"
-    [ -n "$F2FS_CP_INTERVAL" ] && w "$F2FS_CP_INTERVAL" "$f/cp_interval"
-  done
+  if [ -n "$READ_AHEAD" ]; then
+    for q in /sys/block/sd*/queue /sys/block/dm-*/queue; do
+      [ -e "$q" ] || continue
+      w "$READ_AHEAD" "$q/read_ahead_kb"
+    done
+  fi
+  if [ -n "$IO_SCHED" ]; then
+    for q in /sys/block/sd*/queue; do
+      [ -e "$q" ] || continue
+      w "$IO_SCHED" "$q/scheduler"
+    done
+  fi
+  if [ -n "$F2FS_CP_INTERVAL" ]; then
+    for f in /sys/fs/f2fs/*; do
+      [ -e "$f" ] || continue
+      w "$F2FS_CP_INTERVAL" "$f/cp_interval"
+    done
+  fi
 fi
 
 if [ "$CPU" = 1 ]; then
-  for p in /sys/devices/system/cpu/cpufreq/policy*; do
-    w "$RATE_LIMIT_US" "$p/schedutil/rate_limit_us"
-  done
-  w "$BG_UCLAMP_MAX"    /dev/cpuctl/background/cpu.uclamp.max
-  w "$SYSBG_UCLAMP_MAX" /dev/cpuctl/system-background/cpu.uclamp.max
+  if [ -n "$RATE_LIMIT_US" ]; then
+    for p in /sys/devices/system/cpu/cpufreq/policy*; do
+      w "$RATE_LIMIT_US" "$p/schedutil/rate_limit_us"
+    done
+  fi
+  if [ -n "$BG_UCLAMP_MAX" ]; then
+    [ "$BG_UCLAMP_MAX" = 100 ] && w max /dev/cpuctl/background/cpu.uclamp.max || w "$BG_UCLAMP_MAX" /dev/cpuctl/background/cpu.uclamp.max
+  fi
+  if [ -n "$SYSBG_UCLAMP_MAX" ]; then
+    [ "$SYSBG_UCLAMP_MAX" = 100 ] && w max /dev/cpuctl/system-background/cpu.uclamp.max || w "$SYSBG_UCLAMP_MAX" /dev/cpuctl/system-background/cpu.uclamp.max
+  fi
 fi
 
 if [ "$DEBUG_OFF" = 1 ]; then

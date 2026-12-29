@@ -197,15 +197,38 @@ status_logger() {
   [ -n "$size_kb" ] || size_kb=0
   last_br=$(getprop ro.boot.bootreason)
   [ -n "$last_br" ] || last_br=$(getprop sys.boot.reason)
-  [ -n "$last_br" ] || last_br="unknown"
-  if is_running; then
+  [ -n "$last_br" ] || last_br=$(getprop vendor.boot.reason)
+  [ -n "$last_br" ] || last_br=$(getprop sys.boot.reason.last)
+  [ -n "$last_br" ] || last_br="n/a"
+  pid_count=0
+  if [ -f "$PIDFILE" ]; then
+    while read -r p; do
+      if pid_matches_logger "$p"; then
+        pid_count=$((pid_count + 1))
+      fi
+    done < "$PIDFILE"
+  fi
+  active=$(cat "$STATE" 2>/dev/null || echo none)
+  kmsg_kb=0
+  lcat_kb=0
+  snap_kb=0
+  if [ "$active" != "none" ] && [ -d "$active" ]; then
+    kmsg_kb=$(du -sk "$active/kmsg.log" 2>/dev/null | awk '{print $1}'); [ -n "$kmsg_kb" ] || kmsg_kb=0
+    lcat_kb=$(du -sk "$active/logcat_sys.log" 2>/dev/null | awk '{print $1}'); [ -n "$lcat_kb" ] || lcat_kb=0
+    snap_kb=$(du -sk "$active/snapshot.log" 2>/dev/null | awk '{print $1}'); [ -n "$snap_kb" ] || snap_kb=0
+  fi
+  if [ "$pid_count" -gt 0 ]; then
     echo "running=1"
   else
     echo "running=0"
   fi
+  echo "pids=$pid_count"
   echo "sessions=$sessions"
   echo "size_kb=$size_kb"
-  echo "active=$(cat "$STATE" 2>/dev/null || echo none)"
+  echo "kmsg_kb=$kmsg_kb"
+  echo "lcat_kb=$lcat_kb"
+  echo "snap_kb=$snap_kb"
+  echo "active=$active"
   echo "last_bootreason=$last_br"
 }
 

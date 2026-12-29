@@ -14,7 +14,7 @@
         <p id="kernel-line" class="subtitle">Loading kernel info…</p>
       </div>
       <div class="topbar-actions">
-        <span class="version-pill">v1.1.0</span>
+        <span class="version-pill">v1.2.0</span>
         <button id="btn-refresh" class="icon-btn" type="button" title="Refresh status" aria-label="Refresh status">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -149,14 +149,15 @@
           </div>
         </div>
 
-        <div class="card">
+        <div id="logger-card" class="card">
           <div class="card-head">
             <div>
               <h2>Crash Logger</h2>
               <p class="hint">OFF by default (no reboot needed). Saves /dev/kmsg, crash/system/radio logcat &amp; 60s health snapshots to <code>/data/adb/orion_logs</code> — does not rely on pstore.</p>
             </div>
-            <span id="logger-chip" class="chip chip-muted">OFF</span>
+            <span id="logger-chip" class="chip chip-muted">● STOPPED</span>
           </div>
+          <div id="logger-state-text" class="state-line">Stopped — 0 background processes (0 CPU)</div>
           <div class="btn-row">
             <button id="btn-logger-start" class="btn btn-primary" type="button">Start Logger</button>
             <button id="btn-logger-stop" class="btn btn-secondary" type="button">Stop Logger</button>
@@ -173,9 +174,9 @@
 
       <!-- TUNING TAB -->
       <section id="tab-tuning" class="tab-panel">
-        <p class="panel-note">All tuning toggles start <strong>OFF</strong> (ROM/kernel defaults; only Bootloader Spoof &amp; Fast Modem Recovery start ON). Live values below are read once on open with zero background CPU usage.</p>
+        <p class="panel-note">Only <strong>Bootloader Spoof</strong> &amp; <strong>Fast Modem Recovery</strong> start ON. Every toggle below starts <strong>OFF</strong> and stays at your underlying kernel's default values until you enable it.</p>
 
-        <div class="card">
+        <div class="card" data-section="NET">
           <div class="card-head">
             <div>
               <h2>Network</h2>
@@ -183,57 +184,59 @@
             </div>
             <input type="checkbox" data-key="NET" class="switch" aria-label="Enable network tuning" />
           </div>
-          <div class="field-grid">
-            <label class="field">
-              <span>TCP congestion</span>
-              <select id="sel-TCP_CC" data-key="TCP_CC">
-                <option value="bbr">bbr</option>
-                <option value="cubic">cubic</option>
-                <option value="reno">reno</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>Default qdisc</span>
-              <select data-key="DEFAULT_QDISC">
-                <option value="fq">fq</option>
-                <option value="fq_codel">fq_codel</option>
-                <option value="pfifo_fast">pfifo_fast</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>TCP Fast Open</span>
-              <select data-key="TCP_FASTOPEN">
-                <option value="3">3 (Client + Server)</option>
-                <option value="1">1 (Client only)</option>
-                <option value="2">2 (Server only)</option>
-                <option value="0">0 (Off)</option>
-              </select>
-            </label>
-          </div>
-          <details class="adv">
-            <summary>Advanced network buffers</summary>
+          <div class="section-body">
             <div class="field-grid">
               <label class="field">
-                <span>netdev_max_backlog</span>
-                <input type="number" min="256" max="65536" data-key="NETDEV_BACKLOG" />
+                <span>TCP congestion</span>
+                <select id="sel-TCP_CC" data-key="TCP_CC">
+                  <option value="cubic">cubic (Default)</option>
+                  <option value="bbr">bbr</option>
+                  <option value="reno">reno</option>
+                </select>
               </label>
               <label class="field">
-                <span>somaxconn</span>
-                <input type="number" min="128" max="65536" data-key="SOMAXCONN" />
+                <span>Default qdisc</span>
+                <select data-key="DEFAULT_QDISC">
+                  <option value="pfifo_fast">pfifo_fast (Default)</option>
+                  <option value="fq">fq</option>
+                  <option value="fq_codel">fq_codel</option>
+                </select>
               </label>
               <label class="field">
-                <span>tcp_max_syn_backlog</span>
-                <input type="number" min="128" max="65536" data-key="SYN_BACKLOG" />
-              </label>
-              <label class="field">
-                <span>tcp_fin_timeout (s)</span>
-                <input type="number" min="5" max="120" data-key="FIN_TIMEOUT" />
+                <span>TCP Fast Open</span>
+                <select data-key="TCP_FASTOPEN">
+                  <option value="1">1 (Default)</option>
+                  <option value="0">0 (Off)</option>
+                  <option value="2">2 (Server only)</option>
+                  <option value="3">3 (Client + Server)</option>
+                </select>
               </label>
             </div>
-          </details>
+            <details class="adv">
+              <summary>Advanced network buffers (blank = kernel default)</summary>
+              <div class="field-grid">
+                <label class="field">
+                  <span>netdev_max_backlog</span>
+                  <input type="number" min="256" max="65536" placeholder="Kernel default" data-key="NETDEV_BACKLOG" />
+                </label>
+                <label class="field">
+                  <span>somaxconn</span>
+                  <input type="number" min="128" max="65536" placeholder="Kernel default" data-key="SOMAXCONN" />
+                </label>
+                <label class="field">
+                  <span>tcp_max_syn_backlog</span>
+                  <input type="number" min="128" max="65536" placeholder="Kernel default" data-key="SYN_BACKLOG" />
+                </label>
+                <label class="field">
+                  <span>tcp_fin_timeout (s)</span>
+                  <input type="number" min="5" max="120" placeholder="Kernel default" data-key="FIN_TIMEOUT" />
+                </label>
+              </div>
+            </details>
+          </div>
         </div>
 
-        <div class="card">
+        <div class="card" data-section="VM">
           <div class="card-head">
             <div>
               <h2>Memory &amp; MGLRU</h2>
@@ -241,25 +244,27 @@
             </div>
             <input type="checkbox" data-key="VM" class="switch" aria-label="Enable VM tuning" />
           </div>
-          <div class="slider-group">
-            <div class="slider-head">
-              <span>Swappiness</span>
-              <strong id="val-SWAPPINESS">100</strong>
+          <div class="section-body">
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>Swappiness</span>
+                <strong id="val-SWAPPINESS">60</strong>
+              </div>
+              <input type="range" min="0" max="200" step="5" data-key="SWAPPINESS" />
             </div>
-            <input type="range" min="0" max="200" step="5" data-key="SWAPPINESS" />
+            <label class="field">
+              <span>MGLRU min TTL (ms)</span>
+              <select data-key="MGLRU_MIN_TTL">
+                <option value="0">0 (Default)</option>
+                <option value="500">500</option>
+                <option value="1000">1000</option>
+                <option value="2000">2000</option>
+              </select>
+            </label>
           </div>
-          <label class="field">
-            <span>MGLRU min TTL (ms)</span>
-            <select data-key="MGLRU_MIN_TTL">
-              <option value="0">0 (Disabled)</option>
-              <option value="500">500</option>
-              <option value="1000">1000 (Recommended)</option>
-              <option value="2000">2000</option>
-            </select>
-          </label>
         </div>
 
-        <div class="card">
+        <div class="card" data-section="ZRAM">
           <div class="card-head">
             <div>
               <h2>ZRAM</h2>
@@ -267,25 +272,27 @@
             </div>
             <input type="checkbox" data-key="ZRAM" class="switch" aria-label="Enable ZRAM setup" />
           </div>
-          <p class="hint" style="margin-top:-6px">Applies after reboot when enabled.</p>
-          <label class="field">
-            <span>Compression algorithm</span>
-            <select data-key="ZRAM_ALGO">
-              <option value="lz4">lz4 (Fast, low battery)</option>
-              <option value="zstd">zstd (Higher compression)</option>
-              <option value="lzo-rle">lzo-rle</option>
-            </select>
-          </label>
-          <div class="slider-group">
-            <div class="slider-head">
-              <span>ZRAM size (% of RAM)</span>
-              <strong id="val-ZRAM_PERCENT">50%</strong>
+          <div class="section-body">
+            <p class="hint" style="margin-top:-4px">Applies after reboot when enabled.</p>
+            <label class="field">
+              <span>Compression algorithm</span>
+              <select data-key="ZRAM_ALGO">
+                <option value="lzo-rle">lzo-rle (Default)</option>
+                <option value="lz4">lz4</option>
+                <option value="zstd">zstd</option>
+              </select>
+            </label>
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>ZRAM size (% of RAM)</span>
+                <strong id="val-ZRAM_PERCENT">Default</strong>
+              </div>
+              <input type="range" min="0" max="100" step="5" data-key="ZRAM_PERCENT" />
             </div>
-            <input type="range" min="25" max="100" step="5" data-key="ZRAM_PERCENT" />
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" data-section="IO">
           <div class="card-head">
             <div>
               <h2>Storage (I/O)</h2>
@@ -293,35 +300,37 @@
             </div>
             <input type="checkbox" data-key="IO" class="switch" aria-label="Enable I/O tuning" />
           </div>
-          <div class="field-grid">
-            <label class="field">
-              <span>I/O scheduler</span>
-              <select data-key="IO_SCHED">
-                <option value="mq-deadline">mq-deadline</option>
-                <option value="bfq">bfq</option>
-                <option value="none">none</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>Read ahead (KB)</span>
-              <select data-key="READ_AHEAD">
-                <option value="128">128</option>
-                <option value="256">256 (Recommended)</option>
-                <option value="512">512</option>
-                <option value="1024">1024</option>
-              </select>
-            </label>
+          <div class="section-body">
+            <div class="field-grid">
+              <label class="field">
+                <span>I/O scheduler</span>
+                <select data-key="IO_SCHED">
+                  <option value="mq-deadline">mq-deadline (Default)</option>
+                  <option value="bfq">bfq</option>
+                  <option value="none">none</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Read ahead (KB)</span>
+                <select data-key="READ_AHEAD">
+                  <option value="128">128 (Default)</option>
+                  <option value="256">256</option>
+                  <option value="512">512</option>
+                  <option value="1024">1024</option>
+                </select>
+              </label>
+            </div>
+            <details class="adv">
+              <summary>Advanced F2FS setting</summary>
+              <label class="field">
+                <span>cp_interval (leave blank for default)</span>
+                <input type="number" min="0" max="600" placeholder="Kernel default" data-key="F2FS_CP_INTERVAL" />
+              </label>
+            </details>
           </div>
-          <details class="adv">
-            <summary>Advanced F2FS setting</summary>
-            <label class="field">
-              <span>cp_interval (leave blank for default)</span>
-              <input type="number" min="0" max="600" placeholder="Kernel default" data-key="F2FS_CP_INTERVAL" />
-            </label>
-          </details>
         </div>
 
-        <div class="card">
+        <div class="card" data-section="CPU">
           <div class="card-head">
             <div>
               <h2>CPU &amp; Overhead</h2>
@@ -329,28 +338,31 @@
             </div>
             <input type="checkbox" data-key="CPU" class="switch" aria-label="Enable CPU tuning" />
           </div>
-          <label class="field">
-            <span>schedutil rate limit (µs)</span>
-            <select data-key="RATE_LIMIT_US">
-              <option value="1000">1000 (Snappier)</option>
-              <option value="2000">2000 (Balanced)</option>
-              <option value="4000">4000 (Battery)</option>
-              <option value="10000">10000 (Max idle)</option>
-            </select>
-          </label>
-          <div class="slider-group">
-            <div class="slider-head">
-              <span>Background app cap (uclamp.max)</span>
-              <strong id="val-BG_UCLAMP_MAX">50</strong>
+          <div class="section-body">
+            <label class="field">
+              <span>schedutil rate limit (µs)</span>
+              <select data-key="RATE_LIMIT_US">
+                <option value="500">500</option>
+                <option value="1000">1000 (Default)</option>
+                <option value="2000">2000</option>
+                <option value="4000">4000</option>
+                <option value="10000">10000</option>
+              </select>
+            </label>
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>Background app cap (uclamp.max)</span>
+                <strong id="val-BG_UCLAMP_MAX">max (Default)</strong>
+              </div>
+              <input type="range" min="10" max="100" step="5" data-key="BG_UCLAMP_MAX" />
             </div>
-            <input type="range" min="10" max="100" step="5" data-key="BG_UCLAMP_MAX" />
-          </div>
-          <div class="slider-group">
-            <div class="slider-head">
-              <span>System background cap</span>
-              <strong id="val-SYSBG_UCLAMP_MAX">60</strong>
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>System background cap</span>
+                <strong id="val-SYSBG_UCLAMP_MAX">max (Default)</strong>
+              </div>
+              <input type="range" min="10" max="100" step="5" data-key="SYSBG_UCLAMP_MAX" />
             </div>
-            <input type="range" min="10" max="100" step="5" data-key="SYSBG_UCLAMP_MAX" />
           </div>
           <label class="row switch-row">
             <div>
@@ -362,7 +374,7 @@
           <label class="row switch-row">
             <div>
               <span class="row-title">Optional touch boost daemon</span>
-              <span class="row-sub">Off recommended (0 CPU usage; reboot needed)</span>
+              <span class="row-sub">Off by default (0 CPU usage; reboot needed)</span>
             </div>
             <input type="checkbox" data-key="TOUCHBOOST" class="switch" />
           </label>
@@ -383,7 +395,7 @@
 
         <div class="card">
           <div class="btn-row">
-            <button id="btn-reset" class="btn btn-secondary" type="button">Reset Defaults (BL + Modem ON)</button>
+            <button id="btn-reset" class="btn btn-secondary" type="button">Reset to Kernel Defaults (BL + Modem ON)</button>
           </div>
         </div>
       </section>
