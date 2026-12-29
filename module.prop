@@ -1,0 +1,6 @@
+id=munch618_tweaks
+name=Munch 6.18 Tweaks
+version=v1.0.0
+versionCode=100
+author=Cypher-Emm
+description=Custom tweaks for POCO F4 (munch) 6.18 SuSFS kernel: bootloader lock spoof, true bypass charging, 80% charge limit, BBR/FQ, MGLRU, ZRAM, I/O & idle tuning.

@@ -1,0 +1,71 @@
+name: Build Module Zip
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'README.md'
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Publish zip to a GitHub Release tagged from module.prop version'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts
+        run: |
+          for f in config.sh customize.sh post-fs-data.sh service.sh action.sh bypass.sh; do
+            echo "Checking $f"
+            sh -n "$f"
+          done
+
+      - name: Build module zip
+        id: build
+        run: |
+          VERSION=$(grep '^version=' module.prop | cut -d= -f2- | tr -d '\r')
+          ZIP_NAME="Munch-6.18-Tweaks-${VERSION}.zip"
+          chmod 0755 post-fs-data.sh service.sh action.sh bypass.sh
+          chmod 0644 module.prop config.sh customize.sh
+          zip -9 "$ZIP_NAME" \
+            module.prop \
+            config.sh \
+            customize.sh \
+            post-fs-data.sh \
+            service.sh \
+            action.sh \
+            bypass.sh
+          unzip -l "$ZIP_NAME"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload module artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.zip_name }}
+          path: ${{ steps.build.outputs.zip_name }}
+
+      - name: Publish GitHub Release (optional)
+        if: github.event_name == 'workflow_dispatch' && inputs.create_release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.build.outputs.version }}"
+          ZIP_NAME="${{ steps.build.outputs.zip_name }}"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" "$ZIP_NAME" --clobber
+          else
+            gh release create "$VERSION" "$ZIP_NAME" \
+              --title "Munch 6.18 Tweaks $VERSION" \
+              --notes "Automated build of Munch 6.18 Tweaks ($VERSION). Flash in BakaSU / KernelSU and reboot."
+          fi
