@@ -5,7 +5,7 @@ b=/sys/class/power_supply/battery
 u=/sys/class/power_supply/usb
 rd() { cat "$1" 2>/dev/null || echo -; }
 
-echo "== Munch 6.18 Tweaks Status =="
+echo "== Orion Kernel Tweaks Status =="
 echo "Kernel  : $(uname -r)"
 echo "Battery : $(rd $b/capacity)% $(rd $b/status), $(awk -v t="$(rd $b/temp)" 'BEGIN{printf "%.1f C", t/10}')"
 echo "Power   : $(awk -v v="$(rd $b/voltage_now)" -v i="$(rd $b/current_now)" 'BEGIN{if(i<0)i=-i; printf "%.1f W", v*i/1e12}')"
@@ -40,7 +40,7 @@ for p in ro.boot.verifiedbootstate ro.boot.flash.locked ro.boot.vbmeta.device_st
 done
 
 echo "== Recent Log =="
-grep -E "FAIL|zram|charge:|touchboost|starting|startup|modem|live apply" /data/adb/munch618_tweaks.log 2>/dev/null | tail -n 20
+grep -E "FAIL|zram|charge:|touchboost|starting|startup|modem|live apply" /data/adb/orion_kernel_tweaks.log 2>/dev/null | tail -n 20
 echo ""
 echo "Tip: open the WebUI button on the module card, or toggle bypass in Termux:"
 echo "  su -c 'sh $MODDIR/bypass.sh on|off|status'"

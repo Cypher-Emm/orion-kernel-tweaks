@@ -1,19 +1,19 @@
 (() => {
   "use strict";
 
-  const MODDIR = "/data/adb/modules/munch618_tweaks";
+  const MODDIR = "/data/adb/modules/orion_kernel_tweaks";
   const CONFIG_PATH = `${MODDIR}/config.sh`;
-  const LOG_PATH = "/data/adb/munch618_tweaks.log";
-  const PIDFILE = "/data/adb/munch618_charge.pid";
+  const LOG_PATH = "/data/adb/orion_kernel_tweaks.log";
+  const PIDFILE = "/data/adb/orion_charge.pid";
 
-  // Everything OFF by default except HIDE_BL (bootloader lock spoof).
+  // Defaults: HIDE_BL and DISABLE_MODEM_RAMDUMP ON; everything else OFF.
   const DEFAULTS = {
     HIDE_BL: "1",
     CHARGE_LIMIT: "0",
     CUT_AT: "80",
     RESUME_AT: "75",
     BYPASS_MANUAL: "0",
-    DISABLE_MODEM_RAMDUMP: "0",
+    DISABLE_MODEM_RAMDUMP: "1",
     NET: "0",
     TCP_CC: "bbr",
     DEFAULT_QDISC: "fq",
@@ -71,7 +71,7 @@
         resolve({ errno: 1, stdout: "", stderr: "KernelSU WebUI API unavailable" });
         return;
       }
-      const cbName = `__munch_cb_${Date.now()}_${cbCounter++}`;
+      const cbName = `__orion_cb_${Date.now()}_${cbCounter++}`;
       window[cbName] = (errno, stdout, stderr) => {
         delete window[cbName];
         resolve({
@@ -170,9 +170,9 @@
 
   function buildConfigFile(cfg) {
     const c = sanitizeConfig(cfg);
-    return `# Munch 6.18 Tweaks configuration
+    return `# Orion Kernel Tweaks configuration
 # Managed by WebUI or edit manually. 1 = enabled, 0 = disabled.
-# Everything is OFF by default except HIDE_BL (bootloader lock spoof).
+# Defaults: HIDE_BL and DISABLE_MODEM_RAMDUMP ON; everything else OFF.
 
 # Bootloader locked property spoof (does not actually lock the bootloader)
 HIDE_BL=${c.HIDE_BL}
@@ -494,8 +494,8 @@ tail -n 60 ${LOG_PATH} 2>/dev/null
     bSave.disabled = true;
     bApply.disabled = true;
 
-    const writeCmd = `cat <<'MUNCH_CFG_EOF' > ${CONFIG_PATH}.tmp
-${content}MUNCH_CFG_EOF
+    const writeCmd = `cat <<'ORION_CFG_EOF' > ${CONFIG_PATH}.tmp
+${content}ORION_CFG_EOF
 chmod 0644 ${CONFIG_PATH}.tmp && mv ${CONFIG_PATH}.tmp ${CONFIG_PATH}`;
 
     const wRes = await ksuExec(writeCmd);
@@ -572,7 +572,7 @@ chmod 0644 ${CONFIG_PATH}.tmp && mv ${CONFIG_PATH}.tmp ${CONFIG_PATH}`;
     document.getElementById("btn-reset").addEventListener("click", () => {
       draftCfg = { ...DEFAULTS };
       populateForm(draftCfg);
-      showToast("Defaults loaded (only Bootloader Spoof ON) — tap Save & Apply");
+      showToast("Defaults loaded (BL + Modem Recovery ON) — tap Save & Apply");
     });
     document.getElementById("btn-clear-log").addEventListener("click", async () => {
       if (!hasKsu()) return;

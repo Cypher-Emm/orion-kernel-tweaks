@@ -1,34 +1,42 @@
-# Munch 6.18 Tweaks
+# Orion Kernel Tweaks
 
-Custom KernelSU / BakaSU tweaks module with a built-in **offline WebUI**, tailored for the POCO F4 (`munch`) **Linux 6.18 SuSFS** kernel (`final-tests` branch of [`Cypher-Emm/kernel_munch-6.18`](https://github.com/Cypher-Emm/kernel_munch-6.18)).
+Companion KernelSU / BakaSU tweaks module with a built-in **offline WebUI** for [**Orion Kernel**](https://github.com/Cypher-Emm/orion-kernel-munch) on the **POCO F4 (`munch`)**.
 
 ## Defaults (Zero Idle CPU)
 
-- **Only Bootloader Locked Spoof (`HIDE_BL=1`) is ON by default.**
-- **Every other toggle starts OFF (`0`)** so your ROM/kernel defaults remain untouched and **zero background daemons** run (`0 CPU`).
-- Opening the WebUI reads live kernel values **once** (no background polling loop), so you can inspect everything with zero ongoing CPU usage.
+- **ON by default:**
+  - **Bootloader Locked Spoof (`HIDE_BL=1`)** — spoofs verified boot / bootloader lock props to `green` / `locked` / `enforcing` at boot (does not actually relock the bootloader).
+  - **Fast Modem Recovery (`DISABLE_MODEM_RAMDUMP=1`)** — sets `persist.vendor.ssr.enable_ramdumps=0` and stops `vendor.ss_ramdump` to skip the 62 MB SDX55 modem dump pause on crash so mobile signal recovers faster.
+- **OFF by default:** Every other toggle starts `0` (ROM/kernel defaults untouched, **0 background daemons, 0 idle CPU**).
+- Opening the WebUI reads live kernel values **once** (no background polling loop).
 
-## Features (All Opt-In via WebUI)
+## Features
 
-- **Built-in WebUI (`webroot/`)**: Control everything straight from the **WebUI / Open** button on the module card in BakaSU / KernelSU — 100% offline.
-  - **Overview:** Live battery/power/temp/bypass/bootloader status cards, instant Bypass Charging ON/OFF toggle, charge limit sliders (default values `80%`/`75%` when enabled), Bootloader Spoof toggle, and **Fast Modem Recovery** toggle.
-  - **Tuning:** Live value pills on every card (`TCP/qdisc`, `swappiness/MGLRU`, `ZRAM`, `I/O`, `CPU/uclamp`, `debug stats`), optional tuning toggles, and Reset Defaults.
-  - **Status & Log:** Full active kernel readout, daemon CPU status, `/proc/swaps`, and module log viewer.
-- **Fast Modem Recovery (`DISABLE_MODEM_RAMDUMP=0`)**: Optional toggle that sets `persist.vendor.ssr.enable_ramdumps=0` and stops `vendor.ss_ramdump` to skip the 62 MB SDX55 modem dump pause on crash (speeds up recovery and saves storage; does not stop closed-source `VPEv6` modem firmware crashes). Includes a **Restore Default (1)** button.
-- **True Bypass Charging / Charge Limit (`CHARGE_LIMIT=0`, `CUT_AT=80`, `RESUME_AT=75`, `BYPASS_MANUAL=0`)**: Uses kernel `/sys/class/power_supply/battery/bypass_charging` (falls back to `input_suspend` if missing). `charge_daemon` only runs when enabled and exits automatically when turned off.
-- **Bootloader Locked Spoof (`HIDE_BL=1`)**: Spoofs verified boot / bootloader lock properties to `green` / `locked` / `enforcing` via `resetprop -n` at boot, plus `sys.oem_unlock_allowed=0`.
-- **Network / VM / ZRAM / I/O / CPU / Touch Boost / Debug Overhead**: All optional, off by default, displaying live values right on each card.
+- **Offline WebUI (`webroot/`):** Open straight from the **WebUI** button on the module card in BakaSU / KernelSU.
+  - **Overview:** Live Battery / Power / Temp / Bypass / Bootloader Spoof / Modem Ramdump cards, instant **Bypass Charging ON/OFF**, optional charge limit sliders (`80%` / `75%` defaults), and **Restore Default (1)** button for modem ramdumps.
+  - **Tuning:** Live `Live: ...` value pills on every card (`TCP/qdisc`, `swappiness/MGLRU`, `ZRAM`, `I/O`, `CPU/uclamp`, `debug stats`) + optional tuning toggles & **Reset Defaults**.
+  - **Status & Log:** Active kernel values, background daemon CPU status, `/proc/swaps`, and module log viewer.
+- **True Bypass Charging / Charge Limit:** Uses `/sys/class/power_supply/battery/bypass_charging` (falls back to `input_suspend` if missing). `charge_daemon` only runs when enabled and exits automatically when turned off.
+- **Branches:**
+  - **`main`** — production releases (every manual workflow run creates a GitHub Release with changelog)
+  - **`test`** — testing branch (workflow runs upload build artifact only, no Release)
 
 ## Installation (No PC Needed)
 
-1. Download the latest zip from the [**Releases**](https://github.com/Cypher-Emm/munch-618-tweaks/releases) page.
-2. Flash in **BakaSU / KernelSU** and reboot (upgrading from `v1.1.0` keeps your existing `config.sh`; tap **Reset Defaults → Save & Apply** inside the WebUI if you want the new all-off defaults).
-3. Tap **WebUI** on the module card to view live values and toggle any feature on or off.
+1. Remove any older tweaks module (`CelestineKernel-Settings_V1` or `Munch 6.18 Tweaks`) first so modules do not conflict.
+2. Download `Orion-Kernel-Tweaks-v1.0.0.zip` from [**Releases**](https://github.com/Cypher-Emm/orion-kernel-tweaks/releases).
+3. Flash in **BakaSU / KernelSU** and reboot.
+4. Tap **WebUI** on the module card anytime to inspect live values and toggle features.
 
 ## Live Bypass Charging (Termux Alternative)
 
 ```sh
-su -c 'sh /data/adb/modules/munch618_tweaks/bypass.sh on'
-su -c 'sh /data/adb/modules/munch618_tweaks/bypass.sh off'
-su -c 'sh /data/adb/modules/munch618_tweaks/bypass.sh status'
+su -c 'sh /data/adb/modules/orion_kernel_tweaks/bypass.sh on'
+su -c 'sh /data/adb/modules/orion_kernel_tweaks/bypass.sh off'
+su -c 'sh /data/adb/modules/orion_kernel_tweaks/bypass.sh status'
 ```
+
+## Credits
+
+- Built for [**Orion Kernel**](https://github.com/Cypher-Emm/orion-kernel-munch) (base Linux 6.18 POCO F4 port by [olzhas0986](https://github.com/olzhas0986/kernel_munch-6.18))
+- Bootloader spoof & tuning concept inspired by `CelestineKernel-Settings_V1`

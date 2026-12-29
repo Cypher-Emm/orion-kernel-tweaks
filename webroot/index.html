@@ -116,7 +116,7 @@
           <label class="row switch-row">
             <div>
               <span class="row-title">Spoof bootloader as locked</span>
-              <span class="row-sub">Only setting ON by default; sets props at boot (reboot needed)</span>
+              <span class="row-sub">ON by default; sets green / locked / enforcing props at boot (reboot needed)</span>
             </div>
             <input type="checkbox" data-key="HIDE_BL" class="switch" />
           </label>
@@ -132,7 +132,7 @@
           <div class="card-head">
             <div>
               <h2>Fast Modem Recovery</h2>
-              <p class="hint">Skips 62 MB SDX55 modem ramdumps on crash so signal returns faster (does not prevent VPEv6 firmware crashes).</p>
+              <p class="hint">ON by default. Skips 62 MB SDX55 modem ramdumps on crash so signal returns faster (does not prevent VPEv6 firmware crashes).</p>
             </div>
             <span id="ramdump-chip" class="chip chip-muted">--</span>
           </div>
@@ -152,7 +152,7 @@
 
       <!-- TUNING TAB -->
       <section id="tab-tuning" class="tab-panel">
-        <p class="panel-note">All tuning toggles start <strong>OFF</strong> (ROM/kernel defaults). Live values below are read once on open with zero background CPU usage.</p>
+        <p class="panel-note">All tuning toggles start <strong>OFF</strong> (ROM/kernel defaults; only Bootloader Spoof &amp; Fast Modem Recovery start ON). Live values below are read once on open with zero background CPU usage.</p>
 
         <div class="card">
           <div class="card-head">
@@ -362,7 +362,7 @@
 
         <div class="card">
           <div class="btn-row">
-            <button id="btn-reset" class="btn btn-secondary" type="button">Reset Defaults (All Off except BL)</button>
+            <button id="btn-reset" class="btn btn-secondary" type="button">Reset Defaults (BL + Modem ON)</button>
           </div>
         </div>
       </section>

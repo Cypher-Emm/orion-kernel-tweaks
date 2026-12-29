@@ -1,9 +1,9 @@
 #!/system/bin/sh
 MODDIR=${0%/*}
 . "$MODDIR/config.sh"
-LOG=/data/adb/munch618_tweaks.log
+LOG=/data/adb/orion_kernel_tweaks.log
 FLAG=$MODDIR/bypass.flag
-PIDFILE=/data/adb/munch618_charge.pid
+PIDFILE=/data/adb/orion_charge.pid
 
 log() { echo "$(date '+%H:%M:%S') $*" >> "$LOG"; }
 w() {
@@ -26,7 +26,7 @@ if [ "$APPLY_NOW" = 0 ]; then
   until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 5; done
   sleep 20   # let ROM init finish so values aren't overwritten
   : > "$LOG"
-  log "starting Munch 6.18 Tweaks (kernel $(uname -r))"
+  log "starting Orion Kernel Tweaks (kernel $(uname -r))"
 else
   log "applying live settings from WebUI"
 fi

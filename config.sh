@@ -1,19 +1,19 @@
-# Munch 6.18 Tweaks configuration
+# Orion Kernel Tweaks configuration
 # 1 = enabled, 0 = disabled.
-# Everything is OFF by default except HIDE_BL (bootloader lock spoof).
-# Leaving toggles off keeps kernel/ROM defaults with zero background CPU usage.
+# Defaults: HIDE_BL and DISABLE_MODEM_RAMDUMP are ON; everything else is OFF.
+# Leaving optional toggles off keeps kernel/ROM defaults with zero idle CPU usage.
 
 # Bootloader locked property spoof (does not actually lock the bootloader)
 HIDE_BL=1
+
+# Fast modem recovery (disable 62 MB Qualcomm SDX55 modem ramdumps on crash)
+DISABLE_MODEM_RAMDUMP=1
 
 # True bypass charging / charge limit (uses kernel battery/bypass_charging)
 CHARGE_LIMIT=0
 CUT_AT=80               # Enable bypass charging at or above this %
 RESUME_AT=75            # Resume charging at or below this %
 BYPASS_MANUAL=0         # 1 = force bypass charging on whenever plugged in
-
-# Fast modem recovery (disable 62 MB Qualcomm SDX55 modem ramdumps on crash)
-DISABLE_MODEM_RAMDUMP=0
 
 # Network tuning (applied only when NET=1)
 NET=0

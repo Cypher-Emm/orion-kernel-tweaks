@@ -1,4 +1,4 @@
-name: Build Module Zip
+name: Build Orion Kernel Tweaks
 
 on:
   push:
@@ -7,11 +7,24 @@ on:
       - 'README.md'
   workflow_dispatch:
     inputs:
-      create_release:
-        description: 'Publish zip to a GitHub Release tagged from module.prop version'
+      branch:
+        description: 'Branch to build (main creates a Release; test uploads artifact only)'
+        required: true
+        type: choice
+        default: 'main'
+        options:
+          - main
+          - test
+      release_tag:
+        description: 'Release tag (used only on main; leave empty to use module.prop version)'
         required: false
-        type: boolean
-        default: false
+        type: string
+        default: ''
+      release_notes:
+        description: 'Optional extra notes to include in the Release changelog'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -22,6 +35,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch || github.ref_name }}
+          fetch-depth: 50
+          fetch-tags: true
 
       - name: Validate shell scripts and WebUI JS
         run: |
@@ -35,8 +52,19 @@ jobs:
       - name: Build module zip
         id: build
         run: |
-          VERSION=$(grep '^version=' module.prop | cut -d= -f2- | tr -d '\r')
-          ZIP_NAME="Munch-6.18-Tweaks-${VERSION}.zip"
+          set -euo pipefail
+          MOD_VER="$(grep '^version=' module.prop | cut -d= -f2- | tr -d '\r')"
+          RAW_TAG="${{ inputs.release_tag }}"
+          TAG="$(printf '%s' "${RAW_TAG:-$MOD_VER}" | tr -cd 'A-Za-z0-9._-')"
+          BRANCH="${{ inputs.branch || github.ref_name }}"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+
+          if [ "$BRANCH" = "main" ]; then
+            ZIP_NAME="Orion-Kernel-Tweaks-${TAG}.zip"
+          else
+            ZIP_NAME="Orion-Kernel-Tweaks-test-${SHORT_SHA}.zip"
+          fi
+
           chmod 0755 post-fs-data.sh service.sh action.sh bypass.sh webroot
           chmod 0644 module.prop config.sh customize.sh webroot/index.html webroot/style.css webroot/app.js
           zip -9 -r "$ZIP_NAME" \
@@ -49,8 +77,10 @@ jobs:
             bypass.sh \
             webroot
           unzip -l "$ZIP_NAME"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Upload module artifact
         uses: actions/upload-artifact@v4
@@ -58,17 +88,52 @@ jobs:
           name: ${{ steps.build.outputs.zip_name }}
           path: ${{ steps.build.outputs.zip_name }}
 
-      - name: Publish GitHub Release (optional)
-        if: github.event_name == 'workflow_dispatch' && inputs.create_release == true
+      - name: Publish GitHub Release (main only)
+        if: steps.build.outputs.branch == 'main' && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
+          EXTRA_NOTES: ${{ inputs.release_notes }}
         run: |
-          VERSION="${{ steps.build.outputs.version }}"
+          set -euo pipefail
+          TAG="${{ steps.build.outputs.tag }}"
           ZIP_NAME="${{ steps.build.outputs.zip_name }}"
-          if gh release view "$VERSION" >/dev/null 2>&1; then
-            gh release upload "$VERSION" "$ZIP_NAME" --clobber
+          SHORT_SHA="${{ steps.build.outputs.short_sha }}"
+
+          PREV_TAG="$(git tag --sort=-creatordate | grep -vxF "$TAG" | head -n 1 || true)"
+          if [ -n "$PREV_TAG" ]; then
+            CHANGES="$(git log --no-merges --pretty=format:'- %s (`%h`)' "${PREV_TAG}..HEAD")"
+            COMPARE_LINE="Changes since \`${PREV_TAG}\`:"
           else
-            gh release create "$VERSION" "$ZIP_NAME" \
-              --title "Munch 6.18 Tweaks $VERSION" \
-              --notes "Automated build of Munch 6.18 Tweaks ($VERSION). Flash in BakaSU / KernelSU and reboot."
+            CHANGES="$(git log --no-merges -n 15 --pretty=format:'- %s (`%h`)')"
+            COMPARE_LINE="Release highlights:"
+          fi
+
+          {
+            echo "## Orion Kernel Tweaks \`${TAG}\`"
+            echo ""
+            echo "Built from \`main\` (\`${SHORT_SHA}\`) — companion module for [Orion Kernel](https://github.com/Cypher-Emm/orion-kernel-munch)."
+            echo ""
+            if [ -n "$EXTRA_NOTES" ]; then
+              echo "### Notes"
+              echo "$EXTRA_NOTES"
+              echo ""
+            fi
+            echo "### Defaults"
+            echo "- Bootloader lock spoof (\`HIDE_BL=1\`): **ON**"
+            echo "- Fast Modem Recovery (\`DISABLE_MODEM_RAMDUMP=1\`): **ON**"
+            echo "- All other tweaks: **OFF** (0 idle CPU)"
+            echo ""
+            echo "### Changelog"
+            echo "$COMPARE_LINE"
+            echo "$CHANGES"
+          } > /tmp/release_notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_NAME" --clobber
+            gh release edit "$TAG" --title "Orion Kernel Tweaks $TAG" --notes-file /tmp/release_notes.md
+          else
+            gh release create "$TAG" "$ZIP_NAME" \
+              --target "${GITHUB_SHA}" \
+              --title "Orion Kernel Tweaks $TAG" \
+              --notes-file /tmp/release_notes.md
           fi
