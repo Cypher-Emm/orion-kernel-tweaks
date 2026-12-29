@@ -14,9 +14,9 @@
         <p id="kernel-line" class="subtitle">Loading kernel info…</p>
       </div>
       <div class="topbar-actions">
-        <span class="version-pill">v1.2.1</span>
+        <span class="version-pill">v1.2.2</span>
         <button id="btn-refresh" class="icon-btn" type="button" title="Refresh status" aria-label="Refresh status">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
             <polyline points="21 3 21 9 15 9" />
           </svg>
@@ -77,15 +77,20 @@
         </div>
 
         <div class="card">
-          <h2>Charging Limit</h2>
+          <div class="card-head">
+            <div>
+              <h2>Charging Limit</h2>
+              <p class="hint">Uses true kernel bypass when supported, else input suspend.</p>
+            </div>
+            <span id="charge-chip" class="chip chip-muted">OFF</span>
+          </div>
           <label class="row switch-row">
             <div>
-              <span class="row-title">Enable 80% charge limit</span>
-              <span class="row-sub">Uses true kernel bypass when supported, else input suspend</span>
+              <span class="row-title">Enable charge limit</span>
+              <span class="row-sub">Pauses charging at the stop limit and resumes below it</span>
             </div>
             <input type="checkbox" data-key="CHARGE_LIMIT" class="switch" />
           </label>
-
           <div class="slider-group">
             <div class="slider-head">
               <span>Stop charging at</span>
@@ -93,7 +98,6 @@
             </div>
             <input type="range" min="50" max="100" step="1" data-key="CUT_AT" />
           </div>
-
           <div class="slider-group">
             <div class="slider-head">
               <span>Resume charging at</span>
@@ -101,7 +105,7 @@
             </div>
             <input type="range" min="40" max="99" step="1" data-key="RESUME_AT" />
           </div>
-
+          <hr class="divider" />
           <label class="row switch-row">
             <div>
               <span class="row-title">Always bypass when plugged in</span>
@@ -112,15 +116,21 @@
         </div>
 
         <div class="card">
-          <h2>Bootloader Spoof</h2>
+          <div class="card-head">
+            <div>
+              <h2>Bootloader Spoof</h2>
+              <p class="hint">ON by default. Sets locked boot properties at boot (reboot needed).</p>
+            </div>
+            <span id="bl-chip" class="chip chip-muted">--</span>
+          </div>
           <label class="row switch-row">
             <div>
               <span class="row-title">Spoof bootloader as locked</span>
-              <span class="row-sub">ON by default; sets green / locked / enforcing props at boot (reboot needed)</span>
+              <span class="row-sub">Does not actually lock the bootloader</span>
             </div>
             <input type="checkbox" data-key="HIDE_BL" class="switch" />
           </label>
-          <div class="kv-grid compact">
+          <div class="kv-grid">
             <div><span>verifiedbootstate</span><code id="p-bl-state">--</code></div>
             <div><span>flash.locked</span><code id="p-bl-locked">--</code></div>
             <div><span>vbmeta.device_state</span><code id="p-bl-vbmeta">--</code></div>
@@ -139,13 +149,15 @@
           <label class="row switch-row">
             <div>
               <span class="row-title">Disable modem ramdumps</span>
-              <span class="row-sub">Sets persist.vendor.ssr.enable_ramdumps=0 &amp; stops ss_ramdump</span>
+              <span class="row-sub">Sets <code>persist.vendor.ssr.enable_ramdumps=0</code> &amp; stops <code>ss_ramdump</code></span>
             </div>
             <input type="checkbox" data-key="DISABLE_MODEM_RAMDUMP" class="switch" />
           </label>
-          <div class="live-row">
-            <span id="live-modem" class="live-pill">Live: --</span>
-            <button id="btn-restore-ramdump" class="btn btn-ghost btn-xs hidden" type="button">Restore Default (1)</button>
+          <div id="live-modem" class="meta-bar">Live: --</div>
+          <div id="ramdump-footer" class="card-footer hidden">
+            <div class="btn-row single">
+              <button id="btn-restore-ramdump" class="btn btn-secondary btn-sm" type="button">Restore Default (enable_ramdumps=1)</button>
+            </div>
           </div>
         </div>
 
@@ -153,20 +165,20 @@
           <div class="card-head">
             <div>
               <h2>Crash Logger</h2>
-              <p class="hint">OFF by default (no reboot needed). Saves /dev/kmsg, crash/system/radio logcat &amp; 60s health snapshots to <code>/data/adb/orion_logs</code> — does not rely on pstore.</p>
+              <p class="hint">OFF by default (no reboot needed). Saves <code>/dev/kmsg</code>, logcat &amp; 60s health snapshots to <code>/data/adb/orion_logs</code> — runs detached until you stop it.</p>
             </div>
-            <span id="logger-chip" class="chip chip-muted">● STOPPED</span>
+            <span id="logger-chip" class="chip chip-muted">STOPPED</span>
           </div>
           <div id="logger-state-text" class="state-line">Stopped — 0 background processes (0 CPU)</div>
           <div class="btn-row">
             <button id="btn-logger-start" class="btn btn-primary" type="button">Start Logger</button>
             <button id="btn-logger-stop" class="btn btn-secondary" type="button">Stop Logger</button>
           </div>
-          <div class="live-row">
-            <span id="live-logger" class="live-pill">Sessions: -- • Size: --</span>
-            <div style="display:flex;gap:6px;">
-              <button id="btn-logger-export" class="btn btn-ghost btn-xs" type="button">Export</button>
-              <button id="btn-logger-clear" class="btn btn-ghost btn-xs" type="button">Clear</button>
+          <div id="live-logger" class="meta-bar">Sessions: -- • Total: -- • Boot: --</div>
+          <div class="card-footer">
+            <div class="btn-row">
+              <button id="btn-logger-export" class="btn btn-ghost btn-sm" type="button">Export Logs</button>
+              <button id="btn-logger-clear" class="btn btn-ghost btn-sm" type="button">Clear Logs</button>
             </div>
           </div>
         </div>
@@ -180,7 +192,7 @@
           <div class="card-head">
             <div>
               <h2>Network</h2>
-              <span id="live-net" class="live-pill">Live: --</span>
+              <span id="live-net" class="meta-bar compact">Live: --</span>
             </div>
             <input type="checkbox" data-key="NET" class="switch" aria-label="Enable network tuning" />
           </div>
@@ -240,7 +252,7 @@
           <div class="card-head">
             <div>
               <h2>Memory &amp; MGLRU</h2>
-              <span id="live-vm" class="live-pill">Live: --</span>
+              <span id="live-vm" class="meta-bar compact">Live: --</span>
             </div>
             <input type="checkbox" data-key="VM" class="switch" aria-label="Enable VM tuning" />
           </div>
@@ -268,12 +280,12 @@
           <div class="card-head">
             <div>
               <h2>ZRAM</h2>
-              <span id="live-zram" class="live-pill">Live: --</span>
+              <span id="live-zram" class="meta-bar compact">Live: --</span>
             </div>
             <input type="checkbox" data-key="ZRAM" class="switch" aria-label="Enable ZRAM setup" />
           </div>
           <div class="section-body">
-            <p class="hint" style="margin-top:-4px">Applies after reboot when enabled.</p>
+            <p class="hint">Applies after reboot when enabled.</p>
             <label class="field">
               <span>Compression algorithm</span>
               <select data-key="ZRAM_ALGO">
@@ -296,7 +308,7 @@
           <div class="card-head">
             <div>
               <h2>Storage (I/O)</h2>
-              <span id="live-io" class="live-pill">Live: --</span>
+              <span id="live-io" class="meta-bar compact">Live: --</span>
             </div>
             <input type="checkbox" data-key="IO" class="switch" aria-label="Enable I/O tuning" />
           </div>
@@ -333,8 +345,8 @@
         <div class="card" data-section="CPU">
           <div class="card-head">
             <div>
-              <h2>CPU &amp; Overhead</h2>
-              <span id="live-cpu" class="live-pill">Live: --</span>
+              <h2>CPU Scheduler</h2>
+              <span id="live-cpu" class="meta-bar compact">Live: --</span>
             </div>
             <input type="checkbox" data-key="CPU" class="switch" aria-label="Enable CPU tuning" />
           </div>
@@ -364,13 +376,23 @@
               <input type="range" min="10" max="100" step="5" data-key="SYSBG_UCLAMP_MAX" />
             </div>
           </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Runtime &amp; Overhead</h2>
+              <span id="live-debug" class="meta-bar compact">Live: --</span>
+            </div>
+          </div>
           <label class="row switch-row">
             <div>
               <span class="row-title">Disable debug stats overhead</span>
-              <span class="row-sub" id="live-debug">Turns off sched_schedstats &amp; exception-trace</span>
+              <span class="row-sub">Turns off <code>sched_schedstats</code> &amp; <code>exception-trace</code></span>
             </div>
             <input type="checkbox" data-key="DEBUG_OFF" class="switch" />
           </label>
+          <hr class="divider" />
           <label class="row switch-row">
             <div>
               <span class="row-title">Optional touch boost daemon</span>
@@ -394,7 +416,7 @@
         </div>
 
         <div class="card">
-          <div class="btn-row">
+          <div class="btn-row single">
             <button id="btn-reset" class="btn btn-secondary" type="button">Reset to Kernel Defaults (BL + Modem ON)</button>
           </div>
         </div>
@@ -422,11 +444,11 @@
 
         <div class="card">
           <h2>Swap / ZRAM Table</h2>
-          <pre id="swaps-box" class="log-box small">--</pre>
+          <pre id="swaps-box" class="log-box table">--</pre>
         </div>
 
         <div class="card">
-          <div class="card-head">
+          <div class="card-head center">
             <h2>Module Log</h2>
             <button id="btn-clear-log" class="btn btn-ghost btn-sm" type="button">Clear</button>
           </div>

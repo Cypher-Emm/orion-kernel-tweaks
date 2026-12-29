@@ -255,6 +255,15 @@ DEBUG_OFF=${c.DEBUG_OFF}
       const k = card.dataset.section;
       card.classList.toggle("card-off", draftCfg[k] !== "1");
     });
+    const limitOn = draftCfg.CHARGE_LIMIT === "1";
+    const manualOn = draftCfg.BYPASS_MANUAL === "1";
+    if (manualOn) {
+      setText("charge-chip", "BYPASS", "chip-ok");
+    } else if (limitOn) {
+      setText("charge-chip", `${draftCfg.CUT_AT}% LIMIT`, "chip-ok");
+    } else {
+      setText("charge-chip", "OFF", "chip-muted");
+    }
   }
 
   function populateForm(cfg) {
@@ -337,6 +346,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
     const blGreen = kv.BL_STATE === "green" && kv.BL_LOCKED === "1" && kv.BL_VBMETA === "locked";
     setText("st-bl", blGreen ? "LOCKED" : (kv.BL_STATE || "--").toUpperCase(), blGreen ? "ok" : "warn");
     setText("st-bl-sub", `oem_unlock=${kv.OEM_ALLOWED || "--"}`);
+    setText("bl-chip", blGreen ? "LOCKED" : (kv.BL_STATE || "--").toUpperCase(), blGreen ? "chip-ok" : "chip-warn");
 
     setText("p-bl-state", kv.BL_STATE || "--");
     setText("p-bl-locked", kv.BL_LOCKED || "--");
@@ -348,7 +358,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
     const rdOff = rdEnabled === "0";
     setText("ramdump-chip", rdOff ? "FAST SSR" : (rdEnabled === "1" ? "DUMPING" : "--"), rdOff ? "chip-ok" : (rdEnabled === "1" ? "chip-warn" : "chip-muted"));
     setText("live-modem", `Live: enable_ramdumps=${rdEnabled} • ss_ramdump=${ssSvc}`);
-    document.getElementById("btn-restore-ramdump").classList.toggle("hidden", !rdOff);
+    document.getElementById("ramdump-footer").classList.toggle("hidden", !rdOff);
 
     const ioActive = activeBracket(kv.IO_SCHED);
     const zramActive = activeBracket(kv.ZRAM_ALGO);
@@ -380,15 +390,18 @@ DEBUG_OFF=${c.DEBUG_OFF}
 
     const logCard = document.getElementById("logger-card");
     const logStateEl = document.getElementById("logger-state-text");
+    const liveLogEl = document.getElementById("live-logger");
     const bStart = document.getElementById("btn-logger-start");
     const bStop = document.getElementById("btn-logger-stop");
 
     logCard.classList.toggle("card-active", logRun);
-    setText("logger-chip", logRun ? "● RUNNING" : "● STOPPED", logRun ? "chip-ok" : "chip-muted");
+    setText("logger-chip", logRun ? "RUNNING" : "STOPPED", logRun ? "chip-ok" : "chip-muted");
     logStateEl.classList.toggle("running", logRun);
+    logStateEl.classList.remove("error");
     logStateEl.textContent = logRun
       ? `Active — recording kmsg, logcat & snapshots (${logPids} PIDs)`
       : "Stopped — 0 background processes (0 CPU)";
+    liveLogEl.classList.toggle("running", logRun);
     bStart.disabled = logRun;
     bStart.textContent = logRun ? "Running…" : "Start Logger";
     bStop.disabled = !logRun;

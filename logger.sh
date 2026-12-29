@@ -48,22 +48,73 @@ is_running() {
   [ "$alive" = 1 ]
 }
 
+# Launch a command in a detached, init-reparented session that ignores SIGHUP
+# and records its own real PID into $PIDFILE before exec'ing the target binary.
+# Args: <outfile_or_empty> <cmd> [args...]
+spawn_detached() {
+  _out=$1
+  shift
+  _setsid=""
+  command -v setsid >/dev/null 2>&1 && _setsid="setsid"
+  (
+    if [ -n "$_out" ]; then
+      $_setsid sh -c '
+        trap "" HUP
+        for cg in /sys/fs/cgroup/cgroup.procs /acct/cgroup.procs /dev/freezer/cgroup.procs; do
+          [ -w "$cg" ] && echo "$$" > "$cg" 2>/dev/null || true
+        done
+        pidf=$1; outf=$2; shift 2
+        echo "$$" >> "$pidf"
+        exec "$@" </dev/null >>"$outf" 2>/dev/null
+      ' _ "$PIDFILE" "$_out" "$@" </dev/null >/dev/null 2>&1 &
+    else
+      $_setsid sh -c '
+        trap "" HUP
+        for cg in /sys/fs/cgroup/cgroup.procs /acct/cgroup.procs /dev/freezer/cgroup.procs; do
+          [ -w "$cg" ] && echo "$$" > "$cg" 2>/dev/null || true
+        done
+        pidf=$1; shift
+        echo "$$" >> "$pidf"
+        exec "$@" </dev/null >/dev/null 2>&1
+      ' _ "$PIDFILE" "$@" </dev/null >/dev/null 2>&1 &
+    fi
+  ) </dev/null >/dev/null 2>&1
+}
+
 stop_logger() {
+  # Collect tracked PIDs plus any orphan strictly referencing $LOGROOT or _monitor
+  targets=""
   if [ -f "$PIDFILE" ]; then
     while read -r p; do
       if pid_matches_logger "$p"; then
-        kill "$p" 2>/dev/null || true
+        targets="$targets $p"
       fi
     done < "$PIDFILE"
+  fi
+  for pf in /proc/[0-9]*/cmdline; do
+    p=${pf#/proc/}
+    p=${p%/cmdline}
+    [ "$p" = "$$" ] && continue
+    [ -r "$pf" ] || continue
+    cmd=$(tr '\0' ' ' < "$pf" 2>/dev/null)
+    case "$cmd" in
+      *"$LOGROOT/"*|*"logger.sh _monitor"*)
+        targets="$targets $p"
+        ;;
+    esac
+  done
+  if [ -n "$targets" ]; then
+    for p in $targets; do
+      kill "$p" 2>/dev/null || true
+    done
     sleep 1
-    while read -r p; do
-      if pid_matches_logger "$p"; then
+    for p in $targets; do
+      if [ -r "/proc/$p/cmdline" ]; then
         kill -9 "$p" 2>/dev/null || true
       fi
-    done < "$PIDFILE"
-    rm -f "$PIDFILE"
+    done
   fi
-  rm -f "$STATE"
+  rm -f "$PIDFILE" "$STATE"
   sync 2>/dev/null || true
   echo "Logger stopped"
 }
@@ -155,6 +206,7 @@ write_snapshot() {
 monitor_loop() {
   dir=$1
   [ -d "$dir" ] || exit 1
+  trap "" HUP
   while true; do
     write_snapshot "$dir"
     sleep "$SNAP_INTERVAL"
@@ -186,28 +238,23 @@ start_logger() {
 
   # 1) Non-destructive live kernel ring buffer stream (does not steal from logd)
   if [ -r /dev/kmsg ]; then
-    cat /dev/kmsg </dev/null >>"$dir/kmsg.log" 2>/dev/null &
-    echo $! >> "$PIDFILE"
+    spawn_detached "$dir/kmsg.log" cat /dev/kmsg
   elif command -v dmesg >/dev/null 2>&1; then
-    dmesg -w </dev/null >>"$dir/kmsg.log" 2>/dev/null &
-    echo $! >> "$PIDFILE"
+    spawn_detached "$dir/kmsg.log" dmesg -w
   fi
 
   # 2) Android crash + system + events buffers (built-in rotation, max ~12 MB)
   if command -v logcat >/dev/null 2>&1; then
-    logcat -b crash -b system -b events -v threadtime \
-      -f "$dir/logcat_sys.log" -r 4096 -n 2 </dev/null >/dev/null 2>&1 &
-    echo $! >> "$PIDFILE"
+    spawn_detached "" logcat -b crash -b system -b events -v threadtime \
+      -f "$dir/logcat_sys.log" -r 4096 -n 2
 
     # 3) Radio buffer (max ~4 MB — catches SDX55 modem / Jio 5G drops)
-    logcat -b radio -v threadtime \
-      -f "$dir/logcat_radio.log" -r 2048 -n 1 </dev/null >/dev/null 2>&1 &
-    echo $! >> "$PIDFILE"
+    spawn_detached "" logcat -b radio -v threadtime \
+      -f "$dir/logcat_radio.log" -r 2048 -n 1
   fi
 
   # 4) Lightweight 60s health snapshot + rotation + sync loop
-  sh "$MODDIR/logger.sh" _monitor "$dir" </dev/null >/dev/null 2>&1 &
-  echo $! >> "$PIDFILE"
+  spawn_detached "" sh "$MODDIR/logger.sh" _monitor "$dir"
 
   prune_sessions
   sleep 1
