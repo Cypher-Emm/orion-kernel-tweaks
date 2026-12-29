@@ -16,6 +16,8 @@ Companion KernelSU / BakaSU tweaks module with a built-in **offline WebUI** for 
   - **Overview:** Live Battery / Power / Temp / Bypass / Bootloader Spoof / Modem Ramdump cards, instant **Bypass Charging ON/OFF**, optional charge limit sliders (`80%` / `75%` defaults), and **Restore Default (1)** button for modem ramdumps.
   - **Tuning:** Live `Live: ...` value pills on every card (`TCP/qdisc`, `swappiness/MGLRU`, `ZRAM`, `I/O`, `CPU/uclamp`, `debug stats`) + optional tuning toggles & **Reset Defaults**.
   - **Status & Log:** Active kernel values, background daemon CPU status, `/proc/swaps`, and module log viewer.
+- **Fast Modem Recovery (`DISABLE_MODEM_RAMDUMP=1`):** Sets `persist.vendor.ssr.enable_ramdumps=0` and stops `vendor.ss_ramdump` to skip the 62 MB SDX55 modem dump pause on crash.
+- **Persistent Crash Logger (`LOGGER=0`, OFF by default):** Live ON/OFF from WebUI (no reboot needed; persists across reboots while ON so crashes are captured automatically). Records `/dev/kmsg`, `logcat` (`crash`/`system`/`events` + `radio`), 60s health snapshots (`sync`'d to flash every minute), and `boot_history.log` to `/data/adb/orion_logs/` — **does not rely on `/sys/fs/pstore`**. Rotates automatically (max 5 sessions) and exports to `/sdcard/Download/` in 1 tap.
 - **True Bypass Charging / Charge Limit:** Uses `/sys/class/power_supply/battery/bypass_charging` (falls back to `input_suspend` if missing). `charge_daemon` only runs when enabled and exits automatically when turned off.
 - **Branches:**
   - **`main`** — production releases (every manual workflow run creates a GitHub Release with changelog)

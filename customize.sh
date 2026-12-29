@@ -22,6 +22,7 @@ set_perm "$MODPATH/post-fs-data.sh" 0 0 0755
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/bypass.sh" 0 0 0755
+set_perm "$MODPATH/logger.sh" 0 0 0755
 
 ui_print "- Defaults: Bootloader spoof & Fast Modem Recovery ON; all other tweaks OFF"
 ui_print "- Open the WebUI button on the module card to view live values & control settings"

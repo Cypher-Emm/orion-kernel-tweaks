@@ -1,6 +1,6 @@
 id=orion_kernel_tweaks
 name=Orion Kernel Tweaks
-version=v1.0.0
-versionCode=100
+version=v1.1.0
+versionCode=110
 author=Cypher-Emm
-description=Companion tweaks + offline WebUI for Orion Kernel on POCO F4 (munch). Bootloader lock spoof & Fast Modem Recovery ON by default (0 idle CPU); optional bypass charging, 80% limit & tuning.
+description=Companion tweaks + offline WebUI for Orion Kernel on POCO F4 (munch). Bootloader lock spoof & Fast Modem Recovery ON by default (0 idle CPU); optional bypass charging, crash logger & tuning.

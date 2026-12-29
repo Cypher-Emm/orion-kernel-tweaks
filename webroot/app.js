@@ -14,6 +14,7 @@
     RESUME_AT: "75",
     BYPASS_MANUAL: "0",
     DISABLE_MODEM_RAMDUMP: "1",
+    LOGGER: "0",
     NET: "0",
     TCP_CC: "bbr",
     DEFAULT_QDISC: "fq",
@@ -44,7 +45,7 @@
 
   const BOOL_KEYS = new Set([
     "HIDE_BL", "CHARGE_LIMIT", "BYPASS_MANUAL", "DISABLE_MODEM_RAMDUMP",
-    "NET", "VM", "ZRAM", "IO", "CPU", "TOUCHBOOST", "DEBUG_OFF",
+    "LOGGER", "NET", "VM", "ZRAM", "IO", "CPU", "TOUCHBOOST", "DEBUG_OFF",
   ]);
 
   const ALLOWED_SELECT = {
@@ -185,6 +186,9 @@ BYPASS_MANUAL=${c.BYPASS_MANUAL}
 
 # Fast modem recovery (disable 62 MB Qualcomm SDX55 modem ramdumps on crash)
 DISABLE_MODEM_RAMDUMP=${c.DISABLE_MODEM_RAMDUMP}
+
+# Persistent crash & system logger (0 = off, 0 CPU)
+LOGGER=${c.LOGGER}
 
 # Network tuning (applied only when NET=1)
 NET=${c.NET}
@@ -348,8 +352,18 @@ DEBUG_OFF=${c.DEBUG_OFF}
     setText("lv-uclamp", `${kv.BG_UCLAMP || "--"} / ${kv.SYSBG_UCLAMP || "--"}`);
     setText("lv-usb", `present=${kv.USB_PRESENT || "--"} fast=${kv.USB_FAST || "--"} pd=${kv.USB_PD || "--"}`);
     setText("lv-flag", kv.MANUAL_FLAG || "unset");
+    const logRun = kv.LOG_running === "1";
+    const logSess = kv.LOG_sessions || "0";
+    const logMb = ((Number(kv.LOG_size_kb) || 0) / 1024).toFixed(1);
+    const logBr = kv.LOG_last_bootreason || "unknown";
+    setText("logger-chip", logRun ? "RUNNING" : "OFF", logRun ? "chip-ok" : "chip-muted");
+    setText("live-logger", `Sessions: ${logSess} • ${logMb} MB • Boot: ${logBr}`);
+
     setText("lv-ramdump", `${rdEnabled} (${ssSvc})`);
-    setText("lv-daemon", kv.DAEMON_ACTIVE === "1" ? "charge_daemon active" : "0 daemons (0 CPU)");
+    const activeList = [];
+    if (kv.DAEMON_ACTIVE === "1") activeList.push("charge_daemon");
+    if (logRun) activeList.push("logger");
+    setText("lv-daemon", activeList.length ? activeList.join(", ") : "0 daemons (0 CPU)");
 
     setText("swaps-box", swapsText.trim() || "No swap info");
     setText("log-box", logText.trim() || "No log entries yet.");
@@ -528,6 +542,47 @@ chmod 0644 ${CONFIG_PATH}.tmp && mv ${CONFIG_PATH}.tmp ${CONFIG_PATH}`;
     }
   }
 
+  async function toggleLogger(on) {
+    if (!hasKsu()) {
+      showToast("Open in BakaSU / KernelSU to toggle logger", "warn");
+      return;
+    }
+    const bStart = document.getElementById("btn-logger-start");
+    const bStop = document.getElementById("btn-logger-stop");
+    bStart.disabled = true;
+    bStop.disabled = true;
+    // Persist LOGGER=1/0 so logging auto-resumes after a random reboot
+    draftCfg.LOGGER = on ? "1" : "0";
+    await saveConfig(false);
+    const res = await ksuExec(`sh ${MODDIR}/logger.sh ${on ? "start" : "stop"}`);
+    bStart.disabled = false;
+    bStop.disabled = false;
+    const msg = (res.stdout || res.stderr || "").split(/\r?\n/)[0].trim();
+    showToast(msg || (on ? "Logger started" : "Logger stopped"), res.errno === 0 ? "ok" : "err");
+    await refresh();
+  }
+
+  async function exportLogs() {
+    if (!hasKsu()) {
+      showToast("Open in BakaSU / KernelSU to export logs", "warn");
+      return;
+    }
+    const btn = document.getElementById("btn-logger-export");
+    btn.disabled = true;
+    const res = await ksuExec(`sh ${MODDIR}/logger.sh export`);
+    btn.disabled = false;
+    const msg = (res.stdout || res.stderr || "").split(/\r?\n/)[0].trim();
+    showToast(msg || "Export complete", res.errno === 0 ? "ok" : "err");
+  }
+
+  async function clearLogger() {
+    if (!hasKsu()) return;
+    const res = await ksuExec(`sh ${MODDIR}/logger.sh clear`);
+    const msg = (res.stdout || res.stderr || "").split(/\r?\n/)[0].trim();
+    showToast(msg || "Logs cleared", res.errno === 0 ? "ok" : "err");
+    await refresh();
+  }
+
   function wireEvents() {
     document.querySelectorAll(".tab").forEach((tab) => {
       tab.addEventListener("click", () => {
@@ -567,6 +622,10 @@ chmod 0644 ${CONFIG_PATH}.tmp && mv ${CONFIG_PATH}.tmp ${CONFIG_PATH}`;
     document.getElementById("btn-bypass-on").addEventListener("click", () => toggleBypass(true));
     document.getElementById("btn-bypass-off").addEventListener("click", () => toggleBypass(false));
     document.getElementById("btn-restore-ramdump").addEventListener("click", restoreRamdumpDefault);
+    document.getElementById("btn-logger-start").addEventListener("click", () => toggleLogger(true));
+    document.getElementById("btn-logger-stop").addEventListener("click", () => toggleLogger(false));
+    document.getElementById("btn-logger-export").addEventListener("click", exportLogs);
+    document.getElementById("btn-logger-clear").addEventListener("click", clearLogger);
     document.getElementById("btn-save").addEventListener("click", () => saveConfig(false));
     document.getElementById("btn-save-apply").addEventListener("click", () => saveConfig(true));
     document.getElementById("btn-reset").addEventListener("click", () => {

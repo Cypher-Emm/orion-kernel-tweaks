@@ -20,6 +20,9 @@ fi
 echo "== Modem SSR / Ramdump =="
 echo "enable_ramdumps=$(getprop persist.vendor.ssr.enable_ramdumps) ss_ramdump=$(getprop init.svc.vendor.ss_ramdump) restart_level=$(getprop persist.vendor.ssr.restart_level)"
 
+echo "== Crash Logger =="
+sh "$MODDIR/logger.sh" status 2>/dev/null || echo "unavailable"
+
 echo "== Network =="
 echo "cc=$(rd /proc/sys/net/ipv4/tcp_congestion_control) qdisc=$(rd /proc/sys/net/core/default_qdisc) fastopen=$(rd /proc/sys/net/ipv4/tcp_fastopen)"
 

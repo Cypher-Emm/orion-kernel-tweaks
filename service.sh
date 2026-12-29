@@ -263,6 +263,13 @@ if [ "$APPLY_NOW" = 1 ]; then
     fi
     charge_daemon once
   fi
+  if [ "$LOGGER" = 1 ]; then
+    sh "$MODDIR/logger.sh" start >/dev/null 2>&1 || true
+    log "logger: started"
+  else
+    sh "$MODDIR/logger.sh" stop >/dev/null 2>&1 || true
+    log "logger: stopped"
+  fi
   log "live apply finished"
   exit 0
 fi
@@ -274,4 +281,5 @@ if [ "$need_charge" = 1 ]; then
 else
   rm -f "$PIDFILE"
 fi
-log "startup complete (charge_daemon=$need_charge, touchboost=$TOUCHBOOST)"
+[ "$LOGGER" = 1 ] && sh "$MODDIR/logger.sh" start >/dev/null 2>&1
+log "startup complete (charge_daemon=$need_charge, touchboost=$TOUCHBOOST, logger=$LOGGER)"

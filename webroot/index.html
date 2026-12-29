@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Munch 6.18 Tweaks</title>
+  <title>Orion Kernel Tweaks</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <h1>Munch 6.18 Tweaks</h1>
+        <h1>Orion Kernel Tweaks</h1>
         <p id="kernel-line" class="subtitle">Loading kernel info…</p>
       </div>
       <div class="topbar-actions">
-        <span class="version-pill">v1.2.0</span>
+        <span class="version-pill">v1.1.0</span>
         <button id="btn-refresh" class="icon-btn" type="button" title="Refresh status" aria-label="Refresh status">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -146,6 +146,27 @@
           <div class="live-row">
             <span id="live-modem" class="live-pill">Live: --</span>
             <button id="btn-restore-ramdump" class="btn btn-ghost btn-xs hidden" type="button">Restore Default (1)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Crash Logger</h2>
+              <p class="hint">OFF by default (no reboot needed). Saves /dev/kmsg, crash/system/radio logcat &amp; 60s health snapshots to <code>/data/adb/orion_logs</code> — does not rely on pstore.</p>
+            </div>
+            <span id="logger-chip" class="chip chip-muted">OFF</span>
+          </div>
+          <div class="btn-row">
+            <button id="btn-logger-start" class="btn btn-primary" type="button">Start Logger</button>
+            <button id="btn-logger-stop" class="btn btn-secondary" type="button">Stop Logger</button>
+          </div>
+          <div class="live-row">
+            <span id="live-logger" class="live-pill">Sessions: -- • Size: --</span>
+            <div style="display:flex;gap:6px;">
+              <button id="btn-logger-export" class="btn btn-ghost btn-xs" type="button">Export</button>
+              <button id="btn-logger-clear" class="btn btn-ghost btn-xs" type="button">Clear</button>
+            </div>
           </div>
         </div>
       </section>

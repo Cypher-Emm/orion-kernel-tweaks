@@ -9,6 +9,9 @@ HIDE_BL=1
 # Fast modem recovery (disable 62 MB Qualcomm SDX55 modem ramdumps on crash)
 DISABLE_MODEM_RAMDUMP=1
 
+# Persistent crash & system logger (0 = off, 0 CPU; captures /dev/kmsg, crash/system/radio logcat & 60s snapshots)
+LOGGER=0
+
 # True bypass charging / charge limit (uses kernel battery/bypass_charging)
 CHARGE_LIMIT=0
 CUT_AT=80               # Enable bypass charging at or above this %

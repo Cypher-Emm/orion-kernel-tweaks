@@ -42,7 +42,7 @@ jobs:
 
       - name: Validate shell scripts and WebUI JS
         run: |
-          for f in config.sh customize.sh post-fs-data.sh service.sh action.sh bypass.sh; do
+          for f in config.sh customize.sh post-fs-data.sh service.sh action.sh bypass.sh logger.sh; do
             echo "Checking $f"
             sh -n "$f"
           done
@@ -65,7 +65,7 @@ jobs:
             ZIP_NAME="Orion-Kernel-Tweaks-test-${SHORT_SHA}.zip"
           fi
 
-          chmod 0755 post-fs-data.sh service.sh action.sh bypass.sh webroot
+          chmod 0755 post-fs-data.sh service.sh action.sh bypass.sh logger.sh webroot
           chmod 0644 module.prop config.sh customize.sh webroot/index.html webroot/style.css webroot/app.js
           zip -9 -r "$ZIP_NAME" \
             module.prop \
@@ -75,6 +75,7 @@ jobs:
             service.sh \
             action.sh \
             bypass.sh \
+            logger.sh \
             webroot
           unzip -l "$ZIP_NAME"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
