@@ -296,7 +296,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
     if (!sel || !availStr) return;
     const algos = availStr.trim().split(/\s+/).filter((a) => /^[a-z0-9_-]+$/i.test(a));
     if (!algos.length) return;
-    const current = draftCfg.TCP_CC;
+    const current = draftCfg.TCP_CC || currentValue || algos[0];
     if (!algos.includes(current)) algos.push(current);
     sel.innerHTML = "";
     for (const a of algos) {
