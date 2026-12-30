@@ -156,7 +156,7 @@ record_boot_info() {
   bid=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown)
   prev=$(cat "$LAST_BOOTID" 2>/dev/null || echo "")
   if [ "$bid" != "$prev" ]; then
-    [ -z "$prev" ] || capture_previous_boot
+    capture_previous_boot
     echo "$bid" > "$LAST_BOOTID"
     pstore_list=$(ls /sys/fs/pstore 2>/dev/null | tr '\n' ' ')
     [ -n "$pstore_list" ] || pstore_list="empty"
@@ -249,10 +249,10 @@ watchdog_loop() {
   [ -d "$dir" ] || exit 1
   trap "" HUP
   while [ -d "$dir" ]; do
-    if [ -r /dev/kmsg ] && ! has_process "/dev/kmsg"; then
-      spawn_detached "$dir/kmsg.log" cat /dev/kmsg
-    elif ! has_process "dmesg -w"; then
-      command -v dmesg >/dev/null 2>&1 && spawn_detached "$dir/kmsg.log" dmesg -w
+    if [ -r /dev/kmsg ]; then
+      has_process "/dev/kmsg" || spawn_detached "$dir/kmsg.log" cat /dev/kmsg
+    elif command -v dmesg >/dev/null 2>&1; then
+      has_process "dmesg -w" || spawn_detached "$dir/kmsg.log" dmesg -w
     fi
     if command -v logcat >/dev/null 2>&1; then
       has_process "$dir/logcat_sys.log" || spawn_detached "" sh "$MODDIR/logger.sh" _logcat "$dir" "$dir/logcat_sys.log" 4096 3 -b main -b crash -b system -b events
