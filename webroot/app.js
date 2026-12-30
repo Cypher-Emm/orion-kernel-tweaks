@@ -722,9 +722,11 @@ chmod 0644 ${CONFIG_PATH}.tmp && mv ${CONFIG_PATH}.tmp ${CONFIG_PATH}`;
     document.getElementById("btn-save").addEventListener("click", () => saveConfig(false));
     document.getElementById("btn-save-apply").addEventListener("click", () => saveConfig(true));
     document.getElementById("btn-reset").addEventListener("click", () => {
-      draftCfg = { ...DEFAULTS };
+      // Reset tuning without silently disabling a logger the user explicitly enabled.
+      const loggerState = savedCfg.LOGGER;
+      draftCfg = { ...DEFAULTS, LOGGER: loggerState };
       populateForm(draftCfg);
-      showToast("Defaults loaded (BL + Modem Recovery ON) — tap Save & Apply");
+      showToast("Defaults loaded (logger state preserved; BL + Modem Recovery ON) — tap Save & Apply");
     });
     document.getElementById("btn-clear-log").addEventListener("click", async () => {
       if (!hasKsu()) return;
