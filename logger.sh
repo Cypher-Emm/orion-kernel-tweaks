@@ -252,22 +252,22 @@ has_process() {
   return 1
 }
 
-watchdog_loop() {
+
+kmsg_runner() {
   dir=$1
-  [ -d "$dir" ] || exit 1
   trap "" HUP
   while [ -d "$dir" ]; do
     if [ -r /dev/kmsg ]; then
-      has_process "/dev/kmsg" || spawn_detached "$dir/kmsg.log" cat /dev/kmsg
+      cat /dev/kmsg >> "$dir/kmsg.log" 2>>"$dir/kmsg_err.log"
     elif command -v dmesg >/dev/null 2>&1; then
-      has_process "dmesg -w" || spawn_detached "$dir/kmsg.log" dmesg -w
+      dmesg -w >> "$dir/kmsg.log" 2>>"$dir/kmsg_err.log"
+    else
+      echo "[$(date '+%Y-%m-%d %H:%M:%S')] no readable kernel log source" >> "$dir/kmsg_err.log"
+      return 1
     fi
-    if command -v logcat >/dev/null 2>&1; then
-      has_process "$dir/logcat_sys.log" || spawn_detached "" sh "$MODDIR/logger.sh" _logcat "$dir" "$dir/logcat_sys.log" 4096 3 -b main -b crash -b system -b events
-      has_process "$dir/logcat_radio.log" || spawn_detached "" sh "$MODDIR/logger.sh" _logcat "$dir" "$dir/logcat_radio.log" 2048 2 -b radio
-    fi
-    has_process "logger.sh _monitor $dir" || spawn_detached "" sh "$MODDIR/logger.sh" _monitor "$dir"
-    sleep 15
+    # Event-driven recovery: sleep only after a collector exits, not on a poll timer.
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] kernel collector exited; retrying" >> "$dir/kmsg_err.log"
+    sleep 5
   done
 }
 
@@ -285,9 +285,13 @@ logcat_runner() {
     i=$((i + 1))
   done
   err="$dir/logcat_err.log"
-  echo "[$(date '+%Y-%m-%d %H:%M:%S')] starting logcat ($*) -> $out (logd=$(getprop init.svc.logd 2>/dev/null))" >> "$err"
-  # Keep stderr so any permission, SELinux, or flag failure is recorded.
-  exec logcat "$@" -v threadtime -f "$out" -r "$rot_kb" -n "$rot_cnt" </dev/null >/dev/null 2>>"$err"
+  while [ -d "$dir" ]; do
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] starting logcat ($*) -> $out (logd=$(getprop init.svc.logd 2>/dev/null))" >> "$err"
+    logcat "$@" -v threadtime -f "$out" -r "$rot_kb" -n "$rot_cnt" </dev/null >/dev/null 2>>"$err"
+    rc=$?
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] logcat exited rc=$rc; retrying" >> "$err"
+    sleep 5
+  done
 }
 
 start_logger() {
@@ -295,11 +299,7 @@ start_logger() {
   record_boot_info
   if is_running; then
     pid_count=$(count_alive_pids)
-    if ! has_process "logger.sh _watchdog"; then
-      active_dir=$(cat "$STATE" 2>/dev/null)
-      [ -d "$active_dir" ] && spawn_detached "" sh "$MODDIR/logger.sh" _watchdog "$active_dir"
-    fi
-    echo "Logger already running ($pid_count PIDs, watchdog checked, $(cat "$STATE" 2>/dev/null))"
+    echo "Logger already running ($pid_count PIDs, self-restarting collectors, $(cat "$STATE" 2>/dev/null))"
     return 0
   fi
   rm -f "$PIDFILE"
@@ -319,9 +319,9 @@ start_logger() {
 
   # 1) Non-destructive live kernel ring buffer stream (does not steal from logd)
   if [ -r /dev/kmsg ]; then
-    spawn_detached "$dir/kmsg.log" cat /dev/kmsg
+    spawn_detached "" sh "$MODDIR/logger.sh" _kmsg "$dir"
   elif command -v dmesg >/dev/null 2>&1; then
-    spawn_detached "$dir/kmsg.log" dmesg -w
+    spawn_detached "" sh "$MODDIR/logger.sh" _kmsg "$dir"
   fi
 
   # 2) Android crash + system + events buffers (built-in rotation, max ~12 MB)
@@ -334,8 +334,6 @@ start_logger() {
 
   # 4) Lightweight 60s health snapshot + rotation + sync loop
   spawn_detached "" sh "$MODDIR/logger.sh" _monitor "$dir"
-
-  spawn_detached "" sh "$MODDIR/logger.sh" _watchdog "$dir"
 
   prune_sessions
   sleep 1
@@ -435,7 +433,8 @@ case "${1:-status}" in
   export) export_logs ;;
   clear) clear_logs ;;
   _monitor) monitor_loop "$2" ;;
-  _watchdog) watchdog_loop "$2" ;;
+  _kmsg) kmsg_runner "$2" ;;
+  _watchdog) echo "watchdog removed; collectors self-restart" ;;
   _logcat) shift; logcat_runner "$@" ;;
   *) echo "Usage: sh $MODDIR/logger.sh [start|stop|status|export|clear]"; exit 1 ;;
 esac
