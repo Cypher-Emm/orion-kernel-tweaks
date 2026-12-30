@@ -201,6 +201,7 @@
               <label class="field">
                 <span>TCP congestion</span>
                 <select id="sel-TCP_CC" data-key="TCP_CC">
+                  <option value="">Kernel default (inherit)</option>
                   <option value="cubic">cubic (Default)</option>
                   <option value="bbr">bbr</option>
                   <option value="reno">reno</option>
@@ -209,6 +210,7 @@
               <label class="field">
                 <span>Default qdisc</span>
                 <select data-key="DEFAULT_QDISC">
+                  <option value="">Kernel default (inherit)</option>
                   <option value="pfifo_fast">pfifo_fast (Default)</option>
                   <option value="fq">fq</option>
                   <option value="fq_codel">fq_codel</option>
@@ -217,6 +219,7 @@
               <label class="field">
                 <span>TCP Fast Open</span>
                 <select data-key="TCP_FASTOPEN">
+                  <option value="">Kernel default (inherit)</option>
                   <option value="1">1 (Default)</option>
                   <option value="0">0 (Off)</option>
                   <option value="2">2 (Server only)</option>
@@ -262,11 +265,12 @@
                 <span>Swappiness</span>
                 <strong id="val-SWAPPINESS">60</strong>
               </div>
-              <input type="range" min="0" max="200" step="5" data-key="SWAPPINESS" />
+              <input type="number" min="0" max="200" placeholder="Kernel default" data-key="SWAPPINESS" />
             </div>
             <label class="field">
               <span>MGLRU min TTL (ms)</span>
               <select data-key="MGLRU_MIN_TTL">
+                  <option value="">Kernel default (inherit)</option>
                 <option value="0">0 (Default)</option>
                 <option value="500">500</option>
                 <option value="1000">1000</option>
@@ -289,6 +293,7 @@
             <label class="field">
               <span>Compression algorithm</span>
               <select data-key="ZRAM_ALGO">
+                  <option value="">Kernel default (inherit)</option>
                 <option value="lzo-rle">lzo-rle (Default)</option>
                 <option value="lz4">lz4</option>
                 <option value="zstd">zstd</option>
@@ -317,6 +322,7 @@
               <label class="field">
                 <span>I/O scheduler</span>
                 <select data-key="IO_SCHED">
+                  <option value="">Kernel default (inherit)</option>
                   <option value="mq-deadline">mq-deadline (Default)</option>
                   <option value="bfq">bfq</option>
                   <option value="none">none</option>
@@ -325,6 +331,7 @@
               <label class="field">
                 <span>Read ahead (KB)</span>
                 <select data-key="READ_AHEAD">
+                  <option value="">Kernel default (inherit)</option>
                   <option value="128">128 (Default)</option>
                   <option value="256">256</option>
                   <option value="512">512</option>
@@ -354,6 +361,7 @@
             <label class="field">
               <span>schedutil rate limit (µs)</span>
               <select data-key="RATE_LIMIT_US">
+                  <option value="">Kernel default (inherit)</option>
                 <option value="500">500</option>
                 <option value="1000">1000 (Default)</option>
                 <option value="2000">2000</option>
@@ -366,14 +374,14 @@
                 <span>Background app cap (uclamp.max)</span>
                 <strong id="val-BG_UCLAMP_MAX">max (Default)</strong>
               </div>
-              <input type="range" min="10" max="100" step="5" data-key="BG_UCLAMP_MAX" />
+              <input type="number" min="10" max="100" placeholder="Kernel default" data-key="BG_UCLAMP_MAX" />
             </div>
             <div class="slider-group">
               <div class="slider-head">
                 <span>System background cap</span>
                 <strong id="val-SYSBG_UCLAMP_MAX">max (Default)</strong>
               </div>
-              <input type="range" min="10" max="100" step="5" data-key="SYSBG_UCLAMP_MAX" />
+              <input type="number" min="10" max="100" placeholder="Kernel default" data-key="SYSBG_UCLAMP_MAX" />
             </div>
           </div>
         </div>
@@ -417,7 +425,7 @@
 
         <div class="card">
           <div class="btn-row single">
-            <button id="btn-reset" class="btn btn-secondary" type="button">Reset to Kernel Defaults (BL + Modem ON)</button>
+            <button id="btn-reset" class="btn btn-secondary" type="button">Reset to Detected Defaults (BL + Modem ON)</button>
           </div>
         </div>
       </section>
