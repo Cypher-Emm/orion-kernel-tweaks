@@ -20,7 +20,7 @@ EXPORT_DIR=/sdcard/Download
 MAX_SESSIONS=5
 KMSG_MAX_BYTES=8388608     # 8 MB (+ kmsg.prev.log => max ~16 MB)
 SNAP_MAX_BYTES=2097152     # 2 MB (+ snapshot.prev.log => max ~4 MB)
-SNAP_INTERVAL=30           # seconds
+SNAP_INTERVAL=60           # seconds
 
 ensure_logroot() {
   mkdir -p "$LOGROOT"
