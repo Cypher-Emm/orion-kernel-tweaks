@@ -291,7 +291,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
     document.getElementById("save-bar").classList.toggle("hidden", !isDirty());
   }
 
-  function populateTcpOptions(availStr) {
+  function populateTcpOptions(availStr, currentValue) {
     const sel = document.getElementById("sel-TCP_CC");
     if (!sel || !availStr) return;
     const algos = availStr.trim().split(/\s+/).filter((a) => /^[a-z0-9_-]+$/i.test(a));
@@ -439,7 +439,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
         ? `Limit ${savedCfg.CHARGE_LIMIT === "1" ? `${savedCfg.CUT_AT}%/${savedCfg.RESUME_AT}%` : "off"}`
         : `input_suspend=${kv.INPUT_SUSPEND || "--"}`
     );
-    populateTcpOptions(kv.TCP_AVAIL);
+    populateTcpOptions(kv.TCP_AVAIL, kv.TCP_CC);
   }
 
   async function refresh() {
