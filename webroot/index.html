@@ -165,7 +165,7 @@
           <div class="card-head">
             <div>
               <h2>Crash Logger</h2>
-              <p class="hint">OFF by default (no reboot needed). Saves <code>/dev/kmsg</code>, logcat &amp; 60s health snapshots to <code>/data/adb/orion_logs</code> — runs detached until you stop it.</p>
+              <p class="hint">OFF by default. Runs detached with a watchdog; records kernel + Android logs, 30s health snapshots, boot reasons and available previous-boot pstore/last_kmsg crash data. Stays enabled across reboots until you stop it.</p>
             </div>
             <span id="logger-chip" class="chip chip-muted">STOPPED</span>
           </div>
