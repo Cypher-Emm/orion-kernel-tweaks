@@ -24,10 +24,10 @@ NET=0
 TCP_CC=cubic            # Kernel default: cubic (options: cubic / bbr / reno)
 DEFAULT_QDISC=pfifo_fast # Kernel default: pfifo_fast (options: pfifo_fast / fq / fq_codel)
 TCP_FASTOPEN=1          # Kernel default: 1 (options: 0 / 1 / 2 / 3)
-NETDEV_BACKLOG=         # Empty = keep kernel default
-SOMAXCONN=              # Empty = keep kernel default
-SYN_BACKLOG=            # Empty = keep kernel default
-FIN_TIMEOUT=            # Empty = keep kernel default
+NETDEV_BACKLOG=1500      # Runtime kernel value
+SOMAXCONN=4096          # Runtime kernel value
+SYN_BACKLOG=512         # Runtime kernel value
+FIN_TIMEOUT=60          # Runtime kernel value
 
 # Virtual memory & MGLRU (applied only when VM=1; values match kernel defaults)
 VM=0
