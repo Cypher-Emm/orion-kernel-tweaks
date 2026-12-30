@@ -21,35 +21,35 @@ BYPASS_MANUAL=0         # 1 = force bypass charging on whenever plugged in
 
 # Network tuning (applied only when NET=1; values match kernel defaults)
 NET=0
-TCP_CC=cubic            # Kernel default: cubic (options: cubic / bbr / reno)
-DEFAULT_QDISC=pfifo_fast # Kernel default: pfifo_fast (options: pfifo_fast / fq / fq_codel)
-TCP_FASTOPEN=1          # Kernel default: 1 (options: 0 / 1 / 2 / 3)
-NETDEV_BACKLOG=1500      # Runtime kernel value
-SOMAXCONN=4096          # Runtime kernel value
-SYN_BACKLOG=512         # Runtime kernel value
-FIN_TIMEOUT=60          # Runtime kernel value
+TCP_CC=                 # Empty = inherit live kernel/ROM value
+DEFAULT_QDISC=                 # Empty = inherit live kernel/ROM value
+TCP_FASTOPEN=                 # Empty = inherit live kernel/ROM value
+NETDEV_BACKLOG=                 # Empty = inherit live kernel/ROM value
+SOMAXCONN=                 # Empty = inherit live kernel/ROM value
+SYN_BACKLOG=                 # Empty = inherit live kernel/ROM value
+FIN_TIMEOUT=                 # Empty = inherit live kernel/ROM value
 
 # Virtual memory & MGLRU (applied only when VM=1; values match kernel defaults)
 VM=0
-SWAPPINESS=60           # Kernel default: 60
-MGLRU_MIN_TTL=0         # Kernel default: 0 ms
+SWAPPINESS=                 # Empty = inherit live kernel/ROM value
+MGLRU_MIN_TTL=                 # Empty = inherit live kernel/ROM value
 
 # ZRAM (applied at boot only when ZRAM=1; values match kernel/ROM defaults)
 ZRAM=0
-ZRAM_ALGO=lzo-rle       # Kernel/ROM default: lzo-rle (options: lzo-rle / lz4 / zstd)
+ZRAM_ALGO=                 # Empty = inherit live kernel/ROM value
 ZRAM_PERCENT=0          # 0 = keep ROM/kernel default size (2048 MB); else 25-100%
 
 # I/O tuning (applied only when IO=1; values match kernel defaults)
 IO=0
-IO_SCHED=mq-deadline    # Kernel default: mq-deadline (options: mq-deadline / bfq / none)
-READ_AHEAD=128          # Kernel default: 128 KB
+IO_SCHED=                 # Empty = inherit live kernel/ROM value
+READ_AHEAD=                 # Empty = inherit live kernel/ROM value
 F2FS_CP_INTERVAL=       # Empty = keep kernel default
 
 # CPU tuning (applied only when CPU=1; values match kernel defaults)
 CPU=0
-RATE_LIMIT_US=1000      # Kernel default: 1000 us
-BG_UCLAMP_MAX=100       # 100 = max (no cap, kernel default)
-SYSBG_UCLAMP_MAX=100    # 100 = max (no cap, kernel default)
+RATE_LIMIT_US=                 # Empty = inherit live kernel/ROM value
+BG_UCLAMP_MAX=                 # Empty = inherit live kernel/ROM value
+SYSBG_UCLAMP_MAX=                 # Empty = inherit live kernel/ROM value
 
 # Optional touch boost daemon (0 = off, zero CPU usage)
 TOUCHBOOST=0
