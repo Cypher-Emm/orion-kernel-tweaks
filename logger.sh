@@ -20,7 +20,7 @@ EXPORT_DIR=/sdcard/Download
 MAX_SESSIONS=5
 KMSG_MAX_BYTES=8388608     # 8 MB (+ kmsg.prev.log => max ~16 MB)
 SNAP_MAX_BYTES=2097152     # 2 MB (+ snapshot.prev.log => max ~4 MB)
-SNAP_INTERVAL=60           # seconds
+SNAP_INTERVAL=30           # seconds
 
 ensure_logroot() {
   mkdir -p "$LOGROOT"
@@ -131,11 +131,32 @@ count_alive_pids() {
   echo "$cnt"
 }
 
+capture_previous_boot() {
+  ts=$(date '+%Y%m%d_%H%M%S')
+  dest="$LOGROOT/previous_boot_\${ts}"
+  found=0
+  for f in /sys/fs/pstore/* /proc/last_kmsg; do
+    [ -f "$f" ] || continue
+    [ "$found" = 1 ] || mkdir -p "$dest"
+    found=1
+    cp -f "$f" "$dest/\${f##*/}" 2>/dev/null || true
+  done
+  if [ "$found" = 1 ]; then
+    {
+      echo "captured=$(date '+%Y-%m-%d %H:%M:%S')"
+      echo "kernel=$(uname -r)"
+      echo "bootreason=$(getprop ro.boot.bootreason)"
+    } > "$dest/metadata.txt"
+    sync 2>/dev/null || true
+  fi
+}
+
 record_boot_info() {
   ensure_logroot
   bid=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown)
   prev=$(cat "$LAST_BOOTID" 2>/dev/null || echo "")
   if [ "$bid" != "$prev" ]; then
+    [ -z "$prev" ] || capture_previous_boot
     echo "$bid" > "$LAST_BOOTID"
     pstore_list=$(ls /sys/fs/pstore 2>/dev/null | tr '\n' ' ')
     [ -n "$pstore_list" ] || pstore_list="empty"
@@ -213,6 +234,35 @@ monitor_loop() {
   done
 }
 
+has_process() {
+  needle=$1
+  for pf in /proc/[0-9]*/cmdline; do
+    [ -r "$pf" ] || continue
+    cmd=$(tr '\0' ' ' < "$pf" 2>/dev/null)
+    case "$cmd" in *"$needle"*) return 0 ;; esac
+  done
+  return 1
+}
+
+watchdog_loop() {
+  dir=$1
+  [ -d "$dir" ] || exit 1
+  trap "" HUP
+  while [ -d "$dir" ]; do
+    if [ -r /dev/kmsg ] && ! has_process "/dev/kmsg"; then
+      spawn_detached "$dir/kmsg.log" cat /dev/kmsg
+    elif ! has_process "dmesg -w"; then
+      command -v dmesg >/dev/null 2>&1 && spawn_detached "$dir/kmsg.log" dmesg -w
+    fi
+    if command -v logcat >/dev/null 2>&1; then
+      has_process "$dir/logcat_sys.log" || spawn_detached "" sh "$MODDIR/logger.sh" _logcat "$dir" "$dir/logcat_sys.log" 4096 3 -b main -b crash -b system -b events
+      has_process "$dir/logcat_radio.log" || spawn_detached "" sh "$MODDIR/logger.sh" _logcat "$dir" "$dir/logcat_radio.log" 2048 2 -b radio
+    fi
+    has_process "logger.sh _monitor $dir" || spawn_detached "" sh "$MODDIR/logger.sh" _monitor "$dir"
+    sleep 15
+  done
+}
+
 logcat_runner() {
   dir=$1
   out=$2
@@ -237,7 +287,11 @@ start_logger() {
   record_boot_info
   if is_running; then
     pid_count=$(count_alive_pids)
-    echo "Logger already running ($pid_count PIDs, $(cat "$STATE" 2>/dev/null))"
+    if ! has_process "logger.sh _watchdog"; then
+      active_dir=$(cat "$STATE" 2>/dev/null)
+      [ -d "$active_dir" ] && spawn_detached "" sh "$MODDIR/logger.sh" _watchdog "$active_dir"
+    fi
+    echo "Logger already running ($pid_count PIDs, watchdog checked, $(cat "$STATE" 2>/dev/null))"
     return 0
   fi
   rm -f "$PIDFILE"
@@ -264,14 +318,16 @@ start_logger() {
 
   # 2) Android crash + system + events buffers (built-in rotation, max ~12 MB)
   if command -v logcat >/dev/null 2>&1; then
-    spawn_detached "" sh "$MODDIR/logger.sh" _logcat "$dir" "$dir/logcat_sys.log" 4096 2 -b crash -b system -b events
+    spawn_detached "" sh "$MODDIR/logger.sh" _logcat "$dir" "$dir/logcat_sys.log" 4096 3 -b main -b crash -b system -b events
 
-    # 3) Radio buffer (max ~4 MB — catches SDX55 modem / Jio 5G drops)
-    spawn_detached "" sh "$MODDIR/logger.sh" _logcat "$dir" "$dir/logcat_radio.log" 2048 1 -b radio
+    # 3) Radio buffer
+    spawn_detached "" sh "$MODDIR/logger.sh" _logcat "$dir" "$dir/logcat_radio.log" 2048 2 -b radio
   fi
 
   # 4) Lightweight 60s health snapshot + rotation + sync loop
   spawn_detached "" sh "$MODDIR/logger.sh" _monitor "$dir"
+
+  spawn_detached "" sh "$MODDIR/logger.sh" _watchdog "$dir"
 
   prune_sessions
   sleep 1
@@ -371,6 +427,7 @@ case "${1:-status}" in
   export) export_logs ;;
   clear) clear_logs ;;
   _monitor) monitor_loop "$2" ;;
+  _watchdog) watchdog_loop "$2" ;;
   _logcat) shift; logcat_runner "$@" ;;
   *) echo "Usage: sh $MODDIR/logger.sh [start|stop|status|export|clear]"; exit 1 ;;
 esac
