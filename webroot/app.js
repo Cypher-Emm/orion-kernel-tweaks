@@ -362,7 +362,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
 
     const ioActive = activeBracket(kv.IO_SCHED);
     const zramActive = activeBracket(kv.ZRAM_ALGO);
-    setText("live-net", `Live: ${kv.TCP_CC || "--"} / ${kv.QDISC || "--"} / tfo=${kv.FASTOPEN || "--"}`);
+    setText("live-net", `Live: ${kv.TCP_CC || "--"} / ${kv.QDISC || "--"} / tfo=${kv.FASTOPEN || "--"} • backlog=${kv.NETDEV_BACKLOG || "--"} • somaxconn=${kv.SOMAXCONN || "--"} • syn=${kv.SYN_BACKLOG || "--"} • fin=${kv.FIN_TIMEOUT || "--"}s`);
     setText("live-vm", `Live: swappiness=${kv.SWAPPINESS || "--"} / mglru=${kv.MGLRU || "--"} / ttl=${kv.MGLRU_TTL || "--"} ms`);
     setText("live-zram", `Live: ${zramActive}${kv.ZRAM_MB ? ` • ${kv.ZRAM_MB} MB` : ""}`);
     setText("live-io", `Live: ${ioActive} / ${kv.READ_AHEAD || "--"} KB`);
@@ -479,6 +479,10 @@ printf 'TCP_CC=%s\\n' "$(rd /proc/sys/net/ipv4/tcp_congestion_control)"
 printf 'TCP_AVAIL=%s\\n' "$(rd /proc/sys/net/ipv4/tcp_available_congestion_control)"
 printf 'QDISC=%s\\n' "$(rd /proc/sys/net/core/default_qdisc)"
 printf 'FASTOPEN=%s\\n' "$(rd /proc/sys/net/ipv4/tcp_fastopen)"
+printf 'NETDEV_BACKLOG=%s\\n' "$(rd /proc/sys/net/core/netdev_max_backlog)"
+printf 'SOMAXCONN=%s\\n' "$(rd /proc/sys/net/core/somaxconn)"
+printf 'SYN_BACKLOG=%s\\n' "$(rd /proc/sys/net/ipv4/tcp_max_syn_backlog)"
+printf 'FIN_TIMEOUT=%s\\n' "$(rd /proc/sys/net/ipv4/tcp_fin_timeout)"
 printf 'SWAPPINESS=%s\\n' "$(rd /proc/sys/vm/swappiness)"
 printf 'MGLRU=%s\\n' "$(rd /sys/kernel/mm/lru_gen/enabled)"
 printf 'MGLRU_TTL=%s\\n' "$(rd /sys/kernel/mm/lru_gen/min_ttl_ms)"
