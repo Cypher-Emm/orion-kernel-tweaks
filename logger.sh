@@ -133,13 +133,13 @@ count_alive_pids() {
 
 capture_previous_boot() {
   ts=$(date '+%Y%m%d_%H%M%S')
-  dest="$LOGROOT/previous_boot_\${ts}"
+  dest="$LOGROOT/previous_boot_${ts}"
   found=0
   for f in /sys/fs/pstore/* /proc/last_kmsg; do
     [ -f "$f" ] || continue
     [ "$found" = 1 ] || mkdir -p "$dest"
     found=1
-    cp -f "$f" "$dest/\${f##*/}" 2>/dev/null || true
+    cp -f "$f" "$dest/${f##*/}" 2>/dev/null || true
   done
   if [ "$found" = 1 ]; then
     {
