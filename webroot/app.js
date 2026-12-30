@@ -17,27 +17,27 @@
     DISABLE_MODEM_RAMDUMP: "1",
     LOGGER: "0",
     NET: "0",
-    TCP_CC: "cubic",
-    DEFAULT_QDISC: "pfifo_fast",
-    TCP_FASTOPEN: "1",
-    NETDEV_BACKLOG: "1500",
-    SOMAXCONN: "4096",
-    SYN_BACKLOG: "512",
-    FIN_TIMEOUT: "60",
+    TCP_CC: "",
+    DEFAULT_QDISC: "",
+    TCP_FASTOPEN: "",
+    NETDEV_BACKLOG: "",
+    SOMAXCONN: "",
+    SYN_BACKLOG: "",
+    FIN_TIMEOUT: "",
     VM: "0",
-    SWAPPINESS: "60",
-    MGLRU_MIN_TTL: "0",
+    SWAPPINESS: "",
+    MGLRU_MIN_TTL: "",
     ZRAM: "0",
-    ZRAM_ALGO: "lzo-rle",
+    ZRAM_ALGO: "",
     ZRAM_PERCENT: "0",
     IO: "0",
-    IO_SCHED: "mq-deadline",
-    READ_AHEAD: "128",
+    IO_SCHED: "",
+    READ_AHEAD: "",
     F2FS_CP_INTERVAL: "",
     CPU: "0",
-    RATE_LIMIT_US: "1000",
-    BG_UCLAMP_MAX: "100",
-    SYSBG_UCLAMP_MAX: "100",
+    RATE_LIMIT_US: "",
+    BG_UCLAMP_MAX: "",
+    SYSBG_UCLAMP_MAX: "",
     TOUCHBOOST: "0",
     BOOST_UCLAMP: "40",
     BOOST_SECONDS: "1.5",
@@ -158,11 +158,11 @@
     c.SOMAXCONN = clampOptInt(cfg.SOMAXCONN, 128, 65536);
     c.SYN_BACKLOG = clampOptInt(cfg.SYN_BACKLOG, 128, 65536);
     c.FIN_TIMEOUT = clampOptInt(cfg.FIN_TIMEOUT, 5, 120);
-    c.SWAPPINESS = clampInt(cfg.SWAPPINESS, 0, 200, 60);
+    c.SWAPPINESS = clampOptInt(cfg.SWAPPINESS, 0, 200);
     const zp = parseInt(cfg.ZRAM_PERCENT, 10);
     c.ZRAM_PERCENT = (!Number.isNaN(zp) && zp >= 25 && zp <= 100) ? String(zp) : "0";
-    c.BG_UCLAMP_MAX = clampInt(cfg.BG_UCLAMP_MAX, 10, 100, 100);
-    c.SYSBG_UCLAMP_MAX = clampInt(cfg.SYSBG_UCLAMP_MAX, 10, 100, 100);
+    c.BG_UCLAMP_MAX = clampOptInt(cfg.BG_UCLAMP_MAX, 10, 100);
+    c.SYSBG_UCLAMP_MAX = clampOptInt(cfg.SYSBG_UCLAMP_MAX, 10, 100);
     c.BOOST_UCLAMP = clampInt(cfg.BOOST_UCLAMP, 10, 100, 40);
 
     const bsec = parseFloat(cfg.BOOST_SECONDS);
@@ -173,7 +173,7 @@
 
     for (const [k, re] of Object.entries(ALLOWED_SELECT)) {
       const val = String(cfg[k] ?? "").trim();
-      c[k] = re.test(val) ? val : DEFAULTS[k];
+      c[k] = val === "" ? "" : (re.test(val) ? val : DEFAULTS[k]);
     }
     return c;
   }
@@ -244,10 +244,10 @@ DEBUG_OFF=${c.DEBUG_OFF}
   function updateSliderLabels() {
     setText("val-CUT_AT", `${draftCfg.CUT_AT}%`);
     setText("val-RESUME_AT", `${draftCfg.RESUME_AT}%`);
-    setText("val-SWAPPINESS", draftCfg.SWAPPINESS);
+    setText("val-SWAPPINESS", draftCfg.SWAPPINESS || "Kernel default");
     setText("val-ZRAM_PERCENT", Number(draftCfg.ZRAM_PERCENT) >= 25 ? `${draftCfg.ZRAM_PERCENT}%` : "Default");
-    setText("val-BG_UCLAMP_MAX", Number(draftCfg.BG_UCLAMP_MAX) >= 100 ? "max (Default)" : draftCfg.BG_UCLAMP_MAX);
-    setText("val-SYSBG_UCLAMP_MAX", Number(draftCfg.SYSBG_UCLAMP_MAX) >= 100 ? "max (Default)" : draftCfg.SYSBG_UCLAMP_MAX);
+    setText("val-BG_UCLAMP_MAX", draftCfg.BG_UCLAMP_MAX ? (Number(draftCfg.BG_UCLAMP_MAX) >= 100 ? "max" : draftCfg.BG_UCLAMP_MAX) : "Kernel default");
+    setText("val-SYSBG_UCLAMP_MAX", draftCfg.SYSBG_UCLAMP_MAX ? (Number(draftCfg.SYSBG_UCLAMP_MAX) >= 100 ? "max" : draftCfg.SYSBG_UCLAMP_MAX) : "Kernel default");
   }
 
   function syncSectionStates() {
