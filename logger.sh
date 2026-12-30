@@ -182,6 +182,14 @@ prune_sessions() {
       [ -n "$d" ] && rm -rf "$d"
     done
   fi
+  old=$(ls -1d "$LOGROOT"/previous_boot_* 2>/dev/null | wc -l | tr -d ' ')
+  [ -n "$old" ] || old=0
+  if [ "$old" -gt "$MAX_SESSIONS" ]; then
+    drop=$((old - MAX_SESSIONS))
+    ls -1d "$LOGROOT"/previous_boot_* 2>/dev/null | sort | head -n "$drop" | while read -r d; do
+      [ -n "$d" ] && rm -rf "$d"
+    done
+  fi
 }
 
 write_snapshot() {
