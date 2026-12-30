@@ -399,7 +399,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
     logStateEl.classList.toggle("running", logRun);
     logStateEl.classList.remove("error");
     logStateEl.textContent = logRun
-      ? `Active — recording kmsg, logcat & snapshots (${logPids} PIDs)`
+      ? `Active — supervised kernel, Android & radio logging (${logPids} PIDs)`
       : "Stopped — 0 background processes (0 CPU)";
     liveLogEl.classList.toggle("running", logRun);
     bStart.disabled = logRun;
