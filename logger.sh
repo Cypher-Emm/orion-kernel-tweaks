@@ -98,7 +98,7 @@ stop_logger() {
     [ -r "$pf" ] || continue
     cmd=$(tr '\0' ' ' < "$pf" 2>/dev/null)
     case "$cmd" in
-      *"$LOGROOT/"*|*"logger.sh _monitor"*|*"logger.sh _logcat"*)
+      *"$LOGROOT/"*|*"logger.sh _monitor"*|*"logger.sh _logcat"*|*"logger.sh _kmsg"*|*"cat /dev/kmsg"*)
         targets="$targets $p"
         ;;
     esac
