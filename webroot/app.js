@@ -363,19 +363,24 @@ DEBUG_OFF=${c.DEBUG_OFF}
     const ioActive = activeBracket(kv.IO_SCHED);
     const zramActive = activeBracket(kv.ZRAM_ALGO);
     setText("live-net", `Live: ${kv.TCP_CC || "--"} / ${kv.QDISC || "--"} / tfo=${kv.FASTOPEN || "--"} • backlog=${kv.NETDEV_BACKLOG || "--"} • somaxconn=${kv.SOMAXCONN || "--"} • syn=${kv.SYN_BACKLOG || "--"} • fin=${kv.FIN_TIMEOUT || "--"}s`);
-    setText("live-vm", `Live: swappiness=${kv.SWAPPINESS || "--"} / mglru=${kv.MGLRU || "--"} / ttl=${kv.MGLRU_TTL || "--"} ms`);
+    const mglruLive = kv.MGLRU || "disabled";
+    const mglruText = mglruLive === "disabled" ? "disabled" : `${mglruLive} / ${kv.MGLRU_TTL || "--"} ms`;
+    setText("live-vm", `Live: swappiness=${kv.SWAPPINESS || "--"} • page-cluster=${kv.PAGE_CLUSTER || "--"} • wmark=${kv.WMARK_SCALE || "--"} • mglru=${mglruLive}`);
     setText("live-zram", `Live: ${zramActive}${kv.ZRAM_MB ? ` • ${kv.ZRAM_MB} MB` : ""}`);
     setText("live-io", `Live: ${ioActive} / ${kv.READ_AHEAD || "--"} KB`);
-    setText("live-cpu", `Live: ${kv.RATE_LIMIT || "--"} µs • bg=${kv.BG_UCLAMP || "--"} / sysbg=${kv.SYSBG_UCLAMP || "--"}`);
+    const rateText = (kv.RATE_UP || kv.RATE_DOWN)
+      ? `${kv.RATE_UP || "--"}/${kv.RATE_DOWN || "--"} µs`
+      : (kv.RATE_LIMIT ? `${kv.RATE_LIMIT} µs` : "--");
+    setText("live-cpu", `Live: ${rateText} • bg=${kv.BG_UCLAMP || "--"} / sysbg=${kv.SYSBG_UCLAMP || "--"}`);
     setText("live-debug", `Live: schedstats=${kv.SCHEDSTATS || "--"} • exception-trace=${kv.EXC_TRACE || "--"}`);
 
     setText("lv-net", `${kv.TCP_CC || "--"} / ${kv.QDISC || "--"}`);
     setText("lv-tfo", kv.FASTOPEN || "--");
-    setText("lv-swap", kv.SWAPPINESS || "--");
-    setText("lv-mglru", `${kv.MGLRU || "--"} / ${kv.MGLRU_TTL || "--"} ms`);
+    setText("lv-swap", `${kv.SWAPPINESS || "--"} (pc=${kv.PAGE_CLUSTER || "--"}, wm=${kv.WMARK_SCALE || "--"})`);
+    setText("lv-mglru", mglruText);
     setText("lv-zram", zramActive);
     setText("lv-io", `${ioActive} / ${kv.READ_AHEAD || "--"} KB`);
-    setText("lv-rate", kv.RATE_LIMIT ? `${kv.RATE_LIMIT} µs` : "--");
+    setText("lv-rate", rateText);
     setText("lv-uclamp", `${kv.BG_UCLAMP || "--"} / ${kv.SYSBG_UCLAMP || "--"}`);
     setText("lv-usb", `present=${kv.USB_PRESENT || "--"} fast=${kv.USB_FAST || "--"} pd=${kv.USB_PD || "--"}`);
     setText("lv-flag", kv.MANUAL_FLAG || "unset");
@@ -386,6 +391,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
     const logBr = kv.LOG_last_bootreason || "n/a";
     const kmsgKb = kv.LOG_kmsg_kb || "0";
     const lcatKb = kv.LOG_lcat_kb || "0";
+    const radioKb = kv.LOG_radio_kb || "0";
     const snapKb = kv.LOG_snap_kb || "0";
 
     const logCard = document.getElementById("logger-card");
@@ -411,7 +417,7 @@ DEBUG_OFF=${c.DEBUG_OFF}
     setText(
       "live-logger",
       logRun
-        ? `kmsg ${kmsgKb} KB • logcat ${lcatKb} KB • snap ${snapKb} KB • Boot: ${logBr}`
+        ? `kmsg ${kmsgKb} KB • sys ${lcatKb} KB • radio ${radioKb} KB • snap ${snapKb} KB • Boot: ${logBr}`
         : `Sessions: ${logSess} • Total: ${logMb} MB • Boot: ${logBr}`
     );
 
@@ -484,6 +490,8 @@ printf 'SOMAXCONN=%s\\n' "$(rd /proc/sys/net/core/somaxconn)"
 printf 'SYN_BACKLOG=%s\\n' "$(rd /proc/sys/net/ipv4/tcp_max_syn_backlog)"
 printf 'FIN_TIMEOUT=%s\\n' "$(rd /proc/sys/net/ipv4/tcp_fin_timeout)"
 printf 'SWAPPINESS=%s\\n' "$(rd /proc/sys/vm/swappiness)"
+printf 'PAGE_CLUSTER=%s\\n' "$(rd /proc/sys/vm/page-cluster)"
+printf 'WMARK_SCALE=%s\\n' "$(rd /proc/sys/vm/watermark_scale_factor)"
 printf 'MGLRU=%s\\n' "$(rd /sys/kernel/mm/lru_gen/enabled)"
 printf 'MGLRU_TTL=%s\\n' "$(rd /sys/kernel/mm/lru_gen/min_ttl_ms)"
 printf 'ZRAM_ALGO=%s\\n' "$(rd /sys/block/zram0/comp_algorithm)"
@@ -492,6 +500,8 @@ ZBYTES=$(rd /sys/block/zram0/disksize)
 printf 'IO_SCHED=%s\\n' "$(rd /sys/block/sda/queue/scheduler)"
 printf 'READ_AHEAD=%s\\n' "$(rd /sys/block/sda/queue/read_ahead_kb)"
 printf 'RATE_LIMIT=%s\\n' "$(rd /sys/devices/system/cpu/cpufreq/policy0/schedutil/rate_limit_us)"
+printf 'RATE_UP=%s\\n' "$(rd /sys/devices/system/cpu/cpufreq/policy0/schedutil/up_rate_limit_us)"
+printf 'RATE_DOWN=%s\\n' "$(rd /sys/devices/system/cpu/cpufreq/policy0/schedutil/down_rate_limit_us)"
 printf 'BG_UCLAMP=%s\\n' "$(rd /dev/cpuctl/background/cpu.uclamp.max)"
 printf 'SYSBG_UCLAMP=%s\\n' "$(rd /dev/cpuctl/system-background/cpu.uclamp.max)"
 printf 'SCHEDSTATS=%s\\n' "$(rd /proc/sys/kernel/sched_schedstats)"

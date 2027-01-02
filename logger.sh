@@ -19,8 +19,12 @@ PIDFILE=/data/adb/orion_logger.pids
 EXPORT_DIR=/sdcard/Download
 MAX_SESSIONS=5
 KMSG_MAX_BYTES=8388608     # 8 MB (+ kmsg.prev.log => max ~16 MB)
+LCAT_SYS_MAX_BYTES=8388608 # 8 MB (+ logcat_sys.prev.log => max ~16 MB)
+LCAT_RAD_MAX_BYTES=4194304 # 4 MB (+ logcat_radio.prev.log => max ~8 MB)
+ERR_MAX_BYTES=262144       # 256 KB cap for collector error logs
 SNAP_MAX_BYTES=2097152     # 2 MB (+ snapshot.prev.log => max ~4 MB)
 SNAP_INTERVAL=60           # seconds
+SYNC_EVERY_SNAPS=3         # global sync every 3 snapshots (3 min) instead of every 60s
 
 ensure_logroot() {
   mkdir -p "$LOGROOT"
@@ -82,7 +86,7 @@ spawn_detached() {
 }
 
 stop_logger() {
-  # Collect tracked PIDs plus any orphan strictly referencing $LOGROOT or _monitor
+  # Collect tracked PIDs, child PID files, and any orphan referencing $LOGROOT or runners
   targets=""
   if [ -f "$PIDFILE" ]; then
     while read -r p; do
@@ -90,6 +94,16 @@ stop_logger() {
         targets="$targets $p"
       fi
     done < "$PIDFILE"
+  fi
+  active=$(cat "$STATE" 2>/dev/null || echo "")
+  if [ -n "$active" ] && [ -d "$active" ]; then
+    for cpf in "$active"/.pid_*; do
+      [ -f "$cpf" ] || continue
+      cpid=$(cat "$cpf" 2>/dev/null)
+      if pid_matches_logger "$cpid"; then
+        targets="$targets $cpid"
+      fi
+    done
   fi
   for pf in /proc/[0-9]*/cmdline; do
     p=${pf#/proc/}
@@ -113,6 +127,9 @@ stop_logger() {
         kill -9 "$p" 2>/dev/null || true
       fi
     done
+  fi
+  if [ -n "$active" ] && [ -d "$active" ]; then
+    rm -f "$active"/.pid_*
   fi
   rm -f "$PIDFILE" "$STATE"
   sync 2>/dev/null || true
@@ -192,8 +209,31 @@ prune_sessions() {
   fi
 }
 
+# Rotate a log file in-place so active O_APPEND writers stay valid after truncation.
+rotate_in_place() {
+  _f=$1
+  _prev=$2
+  _max=$3
+  [ -f "$_f" ] || return 0
+  _sz=$(wc -c < "$_f" 2>/dev/null | tr -d ' ')
+  if [ "${_sz:-0}" -gt "$_max" ]; then
+    cp -f "$_f" "$_prev" 2>/dev/null || true
+    : > "$_f"
+  fi
+}
+
+trim_err_log() {
+  _ef=$1
+  [ -f "$_ef" ] || return 0
+  _sz=$(wc -c < "$_ef" 2>/dev/null | tr -d ' ')
+  if [ "${_sz:-0}" -gt "$ERR_MAX_BYTES" ]; then
+    tail -n 50 "$_ef" > "${_ef}.tmp" 2>/dev/null && mv -f "${_ef}.tmp" "$_ef" 2>/dev/null || : > "$_ef"
+  fi
+}
+
 write_snapshot() {
   dir=$1
+  do_sync=${2:-0}
   snap="$dir/snapshot.log"
   {
     echo "=== $(date '+%Y-%m-%d %H:%M:%S') | up=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)s | load=$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null) ==="
@@ -213,32 +253,38 @@ write_snapshot() {
     [ -n "$hot" ] && echo "therm: $hot"
   } >> "$snap"
 
-  # Rotate kmsg.log in-place (O_APPEND stays valid after truncation)
-  if [ -f "$dir/kmsg.log" ]; then
-    ksz=$(wc -c < "$dir/kmsg.log" 2>/dev/null | tr -d ' ')
-    if [ "${ksz:-0}" -gt "$KMSG_MAX_BYTES" ]; then
-      cp -f "$dir/kmsg.log" "$dir/kmsg.prev.log" 2>/dev/null || true
-      : > "$dir/kmsg.log"
-    fi
+  rotate_in_place "$dir/kmsg.log" "$dir/kmsg.prev.log" "$KMSG_MAX_BYTES"
+  rotate_in_place "$dir/logcat_sys.log" "$dir/logcat_sys.prev.log" "$LCAT_SYS_MAX_BYTES"
+  rotate_in_place "$dir/logcat_radio.log" "$dir/logcat_radio.prev.log" "$LCAT_RAD_MAX_BYTES"
+  rotate_in_place "$snap" "$dir/snapshot.prev.log" "$SNAP_MAX_BYTES"
+  trim_err_log "$dir/logcat_err.log"
+  trim_err_log "$dir/kmsg_err.log"
+
+  # Commit recent pre-crash logs to flash periodically without waking storage every minute
+  if [ "$do_sync" = 1 ]; then
+    sync 2>/dev/null || true
   fi
-  if [ -f "$snap" ]; then
-    ssz=$(wc -c < "$snap" 2>/dev/null | tr -d ' ')
-    if [ "${ssz:-0}" -gt "$SNAP_MAX_BYTES" ]; then
-      cp -f "$snap" "$dir/snapshot.prev.log" 2>/dev/null || true
-      : > "$snap"
-    fi
-  fi
-  # Commit recent pre-crash logs to flash so hard resets don't lose them
-  sync 2>/dev/null || true
 }
 
 monitor_loop() {
   dir=$1
   [ -d "$dir" ] || exit 1
   trap "" HUP
-  while true; do
-    write_snapshot "$dir"
-    sleep "$SNAP_INTERVAL"
+  child=""
+  trap 'if [ -n "$child" ]; then kill "$child" 2>/dev/null || true; fi; exit 0' TERM INT
+  tick=0
+  while [ -d "$dir" ]; do
+    do_sync=0
+    tick=$((tick + 1))
+    if [ "$tick" -ge "$SYNC_EVERY_SNAPS" ]; then
+      do_sync=1
+      tick=0
+    fi
+    write_snapshot "$dir" "$do_sync"
+    sleep "$SNAP_INTERVAL" &
+    child=$!
+    wait "$child" 2>/dev/null || true
+    child=""
   done
 }
 
@@ -252,22 +298,54 @@ has_process() {
   return 1
 }
 
+next_backoff() {
+  case "${1:-5}" in
+    5) echo 15 ;;
+    15) echo 60 ;;
+    *) echo 300 ;;
+  esac
+}
 
 kmsg_runner() {
   dir=$1
   trap "" HUP
+  child=""
+  pidf="$dir/.pid_kmsg"
+  trap 'if [ -n "$child" ]; then kill "$child" 2>/dev/null || true; fi; rm -f "$pidf"; exit 0' TERM INT
+  fails=0
+  backoff=5
+  err="$dir/kmsg_err.log"
   while [ -d "$dir" ]; do
+    trim_err_log "$err"
+    t0=$(date +%s 2>/dev/null || echo 0)
     if [ -r /dev/kmsg ]; then
-      cat /dev/kmsg >> "$dir/kmsg.log" 2>>"$dir/kmsg_err.log"
+      cat /dev/kmsg </dev/null >> "$dir/kmsg.log" 2>>"$err" &
     elif command -v dmesg >/dev/null 2>&1; then
-      dmesg -w >> "$dir/kmsg.log" 2>>"$dir/kmsg_err.log"
+      dmesg -w </dev/null >> "$dir/kmsg.log" 2>>"$err" &
     else
-      echo "[$(date '+%Y-%m-%d %H:%M:%S')] no readable kernel log source" >> "$dir/kmsg_err.log"
+      echo "[$(date '+%Y-%m-%d %H:%M:%S')] no readable kernel log source" >> "$err"
+      rm -f "$pidf"
       return 1
     fi
-    # Event-driven recovery: sleep only after a collector exits, not on a poll timer.
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] kernel collector exited; retrying" >> "$dir/kmsg_err.log"
-    sleep 5
+    child=$!
+    echo "$child" > "$pidf"
+    wait "$child" 2>/dev/null
+    rc=$?
+    child=""
+    rm -f "$pidf"
+    t1=$(date +%s 2>/dev/null || echo 0)
+    if [ $((t1 - t0)) -ge 60 ]; then
+      fails=0
+      backoff=5
+    else
+      fails=$((fails + 1))
+      backoff=$(next_backoff "$backoff")
+    fi
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] kernel collector exited rc=$rc (fail #$fails); retry in ${backoff}s" >> "$err"
+    sleep "$backoff" &
+    child=$!
+    wait "$child" 2>/dev/null || true
+    child=""
   done
 }
 
@@ -278,19 +356,52 @@ logcat_runner() {
   rot_cnt=$4
   shift 4
   trap "" HUP
+  child=""
+  pidf="$dir/.pid_${out##*/}"
+  trap 'if [ -n "$child" ]; then kill "$child" 2>/dev/null || true; fi; rm -f "$pidf"; exit 0' TERM INT
   i=0
   while [ "$i" -lt 20 ]; do
     [ "$(getprop init.svc.logd 2>/dev/null)" = "running" ] && break
-    sleep 1
+    sleep 1 &
+    child=$!
+    wait "$child" 2>/dev/null || true
+    child=""
     i=$((i + 1))
   done
   err="$dir/logcat_err.log"
+  fails=0
+  backoff=5
   while [ -d "$dir" ]; do
+    trim_err_log "$err"
+    t0=$(date +%s 2>/dev/null || echo 0)
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] starting logcat ($*) -> $out (logd=$(getprop init.svc.logd 2>/dev/null))" >> "$err"
-    logcat "$@" -v threadtime -f "$out" -r "$rot_kb" -n "$rot_cnt" </dev/null >/dev/null 2>>"$err"
+    # Stream stdout via O_APPEND instead of -f/-r so Android 14 logcat skips
+    # pinLogFile()/fallocate()/fdopen("w"), which caused fwrite EIO on F2FS.
+    # AOSP logcat calls fflush(stdout) on every line in blocking mode.
+    logcat -v threadtime "$@" </dev/null >>"$out" 2>>"$err" &
+    child=$!
+    echo "$child" > "$pidf"
+    wait "$child" 2>/dev/null
     rc=$?
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] logcat exited rc=$rc; retrying" >> "$err"
-    sleep 5
+    child=""
+    rm -f "$pidf"
+    t1=$(date +%s 2>/dev/null || echo 0)
+    if [ $((t1 - t0)) -ge 60 ]; then
+      fails=0
+      backoff=5
+    else
+      fails=$((fails + 1))
+      backoff=$(next_backoff "$backoff")
+    fi
+    if [ "$fails" -ge 6 ]; then
+      echo "[$(date '+%Y-%m-%d %H:%M:%S')] logcat exited rc=$rc (persistent fail #$fails); pausing ${backoff}s to save battery" >> "$err"
+    else
+      echo "[$(date '+%Y-%m-%d %H:%M:%S')] logcat exited rc=$rc (fail #$fails); retry in ${backoff}s" >> "$err"
+    fi
+    sleep "$backoff" &
+    child=$!
+    wait "$child" 2>/dev/null || true
+    child=""
   done
 }
 
@@ -366,10 +477,12 @@ status_logger() {
   active=$(cat "$STATE" 2>/dev/null || echo none)
   kmsg_kb=0
   lcat_kb=0
+  radio_kb=0
   snap_kb=0
   if [ "$active" != "none" ] && [ -d "$active" ]; then
     kmsg_kb=$(du -sk "$active/kmsg.log" 2>/dev/null | awk '{print $1}'); [ -n "$kmsg_kb" ] || kmsg_kb=0
     lcat_kb=$(du -sk "$active/logcat_sys.log" 2>/dev/null | awk '{print $1}'); [ -n "$lcat_kb" ] || lcat_kb=0
+    radio_kb=$(du -sk "$active/logcat_radio.log" 2>/dev/null | awk '{print $1}'); [ -n "$radio_kb" ] || radio_kb=0
     snap_kb=$(du -sk "$active/snapshot.log" 2>/dev/null | awk '{print $1}'); [ -n "$snap_kb" ] || snap_kb=0
   fi
   if [ "$pid_count" -gt 0 ]; then
@@ -382,6 +495,7 @@ status_logger() {
   echo "size_kb=$size_kb"
   echo "kmsg_kb=$kmsg_kb"
   echo "lcat_kb=$lcat_kb"
+  echo "radio_kb=$radio_kb"
   echo "snap_kb=$snap_kb"
   echo "active=$active"
   echo "last_bootreason=$last_br"

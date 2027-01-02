@@ -254,7 +254,7 @@
         <div class="card" data-section="VM">
           <div class="card-head">
             <div>
-              <h2>Memory &amp; MGLRU</h2>
+              <h2>Memory &amp; Swap</h2>
               <span id="live-vm" class="meta-bar compact">Live: --</span>
             </div>
             <input type="checkbox" data-key="VM" class="switch" aria-label="Enable VM tuning" />
@@ -263,12 +263,12 @@
             <div class="slider-group">
               <div class="slider-head">
                 <span>Swappiness</span>
-                <strong id="val-SWAPPINESS">60</strong>
+                <strong id="val-SWAPPINESS">Kernel default</strong>
               </div>
               <input type="number" min="0" max="200" placeholder="Kernel default" data-key="SWAPPINESS" />
             </div>
             <label class="field">
-              <span>MGLRU min TTL (ms)</span>
+              <span>MGLRU min TTL (ms, if supported)</span>
               <select data-key="MGLRU_MIN_TTL">
                   <option value="">Kernel default (inherit)</option>
                 <option value="0">0 (Default)</option>
@@ -359,11 +359,11 @@
           </div>
           <div class="section-body">
             <label class="field">
-              <span>schedutil rate limit (µs)</span>
+              <span>schedutil rate limit (µs, overrides both up &amp; down)</span>
               <select data-key="RATE_LIMIT_US">
-                  <option value="">Kernel default (inherit)</option>
+                <option value="">Kernel default (500 / 20000 µs)</option>
                 <option value="500">500</option>
-                <option value="1000">1000 (Default)</option>
+                <option value="1000">1000</option>
                 <option value="2000">2000</option>
                 <option value="4000">4000</option>
                 <option value="10000">10000</option>

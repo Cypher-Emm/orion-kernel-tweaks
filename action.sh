@@ -27,7 +27,7 @@ echo "== Network =="
 echo "cc=$(rd /proc/sys/net/ipv4/tcp_congestion_control) qdisc=$(rd /proc/sys/net/core/default_qdisc) fastopen=$(rd /proc/sys/net/ipv4/tcp_fastopen)"
 
 echo "== Memory / ZRAM =="
-echo "swappiness=$(rd /proc/sys/vm/swappiness) mglru=$(rd /sys/kernel/mm/lru_gen/enabled) min_ttl_ms=$(rd /sys/kernel/mm/lru_gen/min_ttl_ms)"
+echo "swappiness=$(rd /proc/sys/vm/swappiness) page-cluster=$(rd /proc/sys/vm/page-cluster) wmark_scale=$(rd /proc/sys/vm/watermark_scale_factor) mglru=$(rd /sys/kernel/mm/lru_gen/enabled)"
 echo "zram algo: $(rd /sys/block/zram0/comp_algorithm)"
 cat /proc/swaps 2>/dev/null
 
@@ -35,7 +35,7 @@ echo "== I/O =="
 echo "sda scheduler: $(rd /sys/block/sda/queue/scheduler) read_ahead=$(rd /sys/block/sda/queue/read_ahead_kb)"
 
 echo "== CPU =="
-echo "rate_limit_us=$(rd /sys/devices/system/cpu/cpufreq/policy0/schedutil/rate_limit_us) bg=$(rd /dev/cpuctl/background/cpu.uclamp.max) sysbg=$(rd /dev/cpuctl/system-background/cpu.uclamp.max)"
+echo "schedutil up/down=$(rd /sys/devices/system/cpu/cpufreq/policy0/schedutil/up_rate_limit_us)/$(rd /sys/devices/system/cpu/cpufreq/policy0/schedutil/down_rate_limit_us) us bg=$(rd /dev/cpuctl/background/cpu.uclamp.max) sysbg=$(rd /dev/cpuctl/system-background/cpu.uclamp.max)"
 
 echo "== Bootloader Spoof =="
 for p in ro.boot.verifiedbootstate ro.boot.flash.locked ro.boot.vbmeta.device_state ro.boot.veritymode; do

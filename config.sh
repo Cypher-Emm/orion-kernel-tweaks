@@ -29,10 +29,10 @@ SOMAXCONN=                 # Empty = inherit live kernel/ROM value
 SYN_BACKLOG=                 # Empty = inherit live kernel/ROM value
 FIN_TIMEOUT=                 # Empty = inherit live kernel/ROM value
 
-# Virtual memory & MGLRU (applied only when VM=1; values match kernel defaults)
+# Virtual memory (applied only when VM=1; MGLRU is disabled on Orion 6.18)
 VM=0
 SWAPPINESS=                 # Empty = inherit live kernel/ROM value
-MGLRU_MIN_TTL=                 # Empty = inherit live kernel/ROM value
+MGLRU_MIN_TTL=                 # Optional; only used if kernel exposes lru_gen
 
 # ZRAM (applied at boot only when ZRAM=1; values match kernel/ROM defaults)
 ZRAM=0
